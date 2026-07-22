@@ -3,8 +3,6 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import PhotoSwipe from 'photoswipe'
 import 'photoswipe/dist/photoswipe.css'
-import { handleWheel } from '../components/reader/viewer-utils'
-
 const route = useRoute()
 const comicId = route.params.comicId as string
 const currentIndex = ref(parseInt((route.query.page as string) || '0', 10))
@@ -19,7 +17,6 @@ const items = computed(() =>
 )
 
 let pswp: PhotoSwipe | null = null
-let wheelHandler: ((e: WheelEvent) => void) | null = null
 
 async function loadImageDimensions() {
   const promises = items.value.map(item =>
@@ -44,7 +41,7 @@ function initPhotoSwipe() {
     index: currentIndex.value,
     bgOpacity: 1,
     showHideAnimationType: 'fade',
-    wheelToZoom: false,
+    wheelToZoom: true,
     pinchToClose: false,
     closeOnVerticalDrag: false,
     clickToCloseNonZoomable: false,
@@ -76,15 +73,9 @@ function closePopup() {
 onMounted(async () => {
   await loadImageDimensions()
   initPhotoSwipe()
-  wheelHandler = (e: WheelEvent) => { if (pswp) handleWheel(e, pswp) }
-  window.addEventListener('wheel', wheelHandler, { passive: false })
 })
 
 onUnmounted(() => {
-  if (wheelHandler) {
-    window.removeEventListener('wheel', wheelHandler, { passive: false })
-    wheelHandler = null
-  }
   if (pswp) {
     pswp.destroy()
     pswp = null
