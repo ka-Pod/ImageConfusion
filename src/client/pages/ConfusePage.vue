@@ -186,6 +186,7 @@ function onDropFiles(files: File[]) {
 async function onDropZip(file: File) {
   showToast('上传并解混淆 ZIP 中...', 'info')
   try {
+    batchMode.value = true
     const form = new FormData()
     form.append('zip', file)
     const res = await fetch(`${API_BASE}/api/batch/decrypt-zip`, { method: 'POST', body: form })
