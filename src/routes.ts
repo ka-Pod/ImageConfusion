@@ -1,16 +1,17 @@
 import { Hono, type Context } from 'hono'
-import sharp from 'sharp'
-import { encryptPixels, decryptPixels } from './confuse'
 import { log } from './logger'
 import {
   processBatch,
+  processImageBuffer,
   getProcessedImage,
   readManifest,
   getZipFile,
-  saveZipFile,
   createZipFile,
   cleanupSession,
   extractZipBuffer,
+  createSession,
+  getProgress,
+  processBatchEncrypt,
 } from './batch'
 
 function sanitizeFilename(name: string): string {
@@ -20,6 +21,14 @@ function sanitizeFilename(name: string): string {
 function isBadImageInputError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err)
   return /unsupported image format|input buffer contains|input file is truncated|corrupt image/i.test(msg)
+}
+
+async function readFileBuffer(file: File): Promise<Buffer> {
+  const arrayBuffer = await file.arrayBuffer()
+  const view = new Uint8Array(arrayBuffer)
+  const buffer = Buffer.alloc(view.length)
+  buffer.set(view)
+  return buffer
 }
 
 async function processImageAction(
@@ -34,30 +43,10 @@ async function processImageAction(
       return c.json({ error: '请上传图片文件' }, 400)
     }
 
-    const buffer = Buffer.from(await file.arrayBuffer())
-    const metadata = await sharp(buffer).metadata()
+    const buffer = await readFileBuffer(file)
+    const output = await processImageBuffer(buffer, action, 'jpeg')
 
-    if (!metadata.width || !metadata.height) {
-      return c.json({ error: '无法解析图片' }, 400)
-    }
-
-    const { width, height } = metadata
-    const channels = 4
-
-    const raw = await sharp(buffer).ensureAlpha().raw().toBuffer()
-
-    const result =
-      action === 'encrypt'
-        ? encryptPixels({ data: new Uint8Array(raw), width, height, channels })
-        : decryptPixels({ data: new Uint8Array(raw), width, height, channels })
-
-    const output = await sharp(Buffer.from(result), {
-      raw: { width, height, channels },
-    })
-      .jpeg({ quality: 95 })
-      .toBuffer()
-
-    await log('INFO', `${action} success: ${width}x${height} ${file.name}`)
+    await log('INFO', `${action} success: ${file.name}`)
 
     const safeFilename = sanitizeFilename(`${action}_${file.name}`)
     return c.body(new Uint8Array(output), 200, {
@@ -85,29 +74,31 @@ api.post('/batch/encrypt', async (c) => {
     const files: { name: string; buffer: Buffer }[] = []
     for (const entry of fileEntries) {
       if (!(entry instanceof File)) continue
-      files.push({ name: entry.name, buffer: Buffer.from(await entry.arrayBuffer()) })
+      files.push({ name: entry.name, buffer: await readFileBuffer(entry) })
     }
 
-    const { sessionId, items } = await processBatch(files, 'encrypt')
-    const zipFiles: { name: string; buffer: Buffer }[] = []
-    for (const item of items) {
-      if (item.error) continue
-      const buf = await getProcessedImage(sessionId, item.id)
-      if (buf) zipFiles.push({ name: item.processedName, buffer: buf })
-    }
-    const finalZip = await createZipFile(zipFiles)
-    await saveZipFile(sessionId, finalZip)
-    await log('INFO', `batch encrypt success: ${items.length} files`)
+    const sessionId = createSession()
 
-    return c.json({
-      zipId: sessionId,
-      items: items.map(i => ({ id: i.id, originalName: i.originalName, processedName: i.processedName, ...(i.error ? { error: i.error } : {}) })),
+    processBatchEncrypt(files, sessionId).catch(async (err) => {
+      const msg = err instanceof Error ? err.message : String(err)
+      const entry = getProgress(sessionId)
+      if (entry) { entry.status = 'error'; entry.error = msg }
+      await log('ERROR', `batch encrypt failed: ${msg}`)
     })
+
+    return c.json({ sessionId })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     await log('ERROR', `batch encrypt failed: ${msg}`)
     return c.json({ error: msg }, 500)
   }
+})
+
+api.get('/batch/progress/:sessionId', (c) => {
+  const sessionId = c.req.param('sessionId')
+  const progress = getProgress(sessionId)
+  if (!progress) return c.json({ error: 'Session 不存在或已过期' }, 404)
+  return c.json(progress)
 })
 
 api.post('/batch/decrypt', async (c) => {
@@ -119,7 +110,7 @@ api.post('/batch/decrypt', async (c) => {
     const files: { name: string; buffer: Buffer }[] = []
     for (const entry of fileEntries) {
       if (!(entry instanceof File)) continue
-      files.push({ name: entry.name, buffer: Buffer.from(await entry.arrayBuffer()) })
+      files.push({ name: entry.name, buffer: await readFileBuffer(entry) })
     }
 
     const { sessionId, items } = await processBatch(files, 'decrypt')
@@ -146,7 +137,7 @@ api.post('/batch/decrypt-zip', async (c) => {
       return c.json({ error: '请上传 ZIP 文件' }, 400)
     }
 
-    const zipBuffer = Buffer.from(await zipFile.arrayBuffer())
+    const zipBuffer = await readFileBuffer(zipFile)
     const extracted = await extractZipBuffer(zipBuffer)
 
     if (extracted.length === 0) {

@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { writeFile, rm } from 'node:fs/promises'
+import sharp from 'sharp'
 
 describe('batch module exports', () => {
   test('module exports expected functions', async () => {
@@ -22,6 +23,30 @@ describe('batch module exports', () => {
     expect(typeof batch.extractZipEntry).toBe('function')
     expect(typeof batch.startCleanupTimer).toBe('function')
     expect(typeof batch.stopCleanupTimer).toBe('function')
+    expect(typeof batch.asyncPool).toBe('function')
+  })
+})
+
+describe('asyncPool', () => {
+  test('limits concurrency to the specified number', async () => {
+    const { asyncPool } = await import('./batch')
+    let active = 0
+    let maxActive = 0
+    const results = await asyncPool(2, [1, 2, 3, 4], async (item, index) => {
+      active++
+      if (active > maxActive) maxActive = active
+      await new Promise(resolve => setTimeout(resolve, 20))
+      active--
+      return item * index
+    })
+    expect(results).toEqual([0, 2, 6, 12])
+    expect(maxActive).toBeLessThanOrEqual(2)
+  })
+
+  test('handles empty input', async () => {
+    const { asyncPool } = await import('./batch')
+    const results = await asyncPool(2, [], async () => 1)
+    expect(results).toEqual([])
   })
 })
 
@@ -257,6 +282,97 @@ describe('processImageBuffer', () => {
 
     expect(decrypted[0]).toBe(0xFF)
     expect(decrypted[1]).toBe(0xD8)
+  })
+
+  test('processes an RGB JPEG through encrypt and returns JPEG', async () => {
+    const { processImageBuffer } = await import('./batch')
+    const pixels = new Uint8Array(4 * 16 * 16)
+    for (let i = 0; i < 256; i++) {
+      pixels[i * 4] = (i * 37) % 256
+      pixels[i * 4 + 1] = (i * 71) % 256
+      pixels[i * 4 + 2] = (i * 13) % 256
+      pixels[i * 4 + 3] = 255
+    }
+    const input = await sharp(Buffer.from(pixels), { raw: { width: 16, height: 16, channels: 4 } }).jpeg({ quality: 95 }).toBuffer()
+    const result = await processImageBuffer(input, 'encrypt')
+    expect(result.length).toBeGreaterThan(0)
+    expect(result[0]).toBe(0xFF)
+    expect(result[1]).toBe(0xD8)
+  })
+
+  test('processes a grayscale JPEG through encrypt and returns JPEG', async () => {
+    const { processImageBuffer } = await import('./batch')
+    const width = 16
+    const height = 16
+    const pixels = new Uint8Array(width * height)
+    for (let i = 0; i < width * height; i++) {
+      pixels[i] = (i * 37) % 256
+    }
+    const input = await sharp(Buffer.from(pixels), { raw: { width, height, channels: 1 } }).jpeg().toBuffer()
+    const result = await processImageBuffer(input, 'encrypt')
+    expect(result[0]).toBe(0xFF)
+    expect(result[1]).toBe(0xD8)
+  })
+})
+
+describe('processBatchEncrypt', () => {
+  test('updates progress incrementally and reaches complete', async () => {
+    const { createSession, processBatchEncrypt, getProgress, cleanupSession } = await import('./batch')
+    const pixels = new Uint8Array(4 * 8 * 8)
+    for (let i = 0; i < 64; i++) {
+      pixels[i * 4] = (i * 37) % 256
+      pixels[i * 4 + 1] = (i * 71) % 256
+      pixels[i * 4 + 2] = (i * 13) % 256
+      pixels[i * 4 + 3] = 255
+    }
+    const input = await sharp(Buffer.from(pixels), { raw: { width: 8, height: 8, channels: 4 } }).jpeg().toBuffer()
+    const files = Array.from({ length: 4 }, (_, i) => ({ name: `img${i}.jpg`, buffer: input }))
+    const sessionId = createSession()
+    const progressValues: number[] = []
+    try {
+      const progressPromise = (async () => {
+        const start = Date.now()
+        while (Date.now() - start < 5000) {
+          const progress = getProgress(sessionId)
+          if (progress) {
+            progressValues.push(progress.current)
+            if (progress.status === 'complete') break
+          }
+          await new Promise(resolve => setTimeout(resolve, 5))
+        }
+      })()
+      await processBatchEncrypt(files, sessionId)
+      await progressPromise
+      const last = getProgress(sessionId)
+      expect(last?.current).toBe(4)
+      expect(last?.total).toBe(4)
+      expect(last?.status).toBe('complete')
+      expect(progressValues.some(v => v > 0)).toBe(true)
+    } finally {
+      await cleanupSession(sessionId)
+    }
+  })
+
+  test('records per-item errors but still completes', async () => {
+    const { createSession, processBatchEncrypt, getProgress, cleanupSession } = await import('./batch')
+    const validPixels = new Uint8Array(4 * 8 * 8)
+    for (let i = 0; i < 64; i++) validPixels[i * 4 + 3] = 255
+    const valid = await sharp(Buffer.from(validPixels), { raw: { width: 8, height: 8, channels: 4 } }).jpeg().toBuffer()
+    const files = [
+      { name: 'good.jpg', buffer: valid },
+      { name: 'bad.jpg', buffer: Buffer.from('not-an-image') },
+    ]
+    const sessionId = createSession()
+    try {
+      await processBatchEncrypt(files, sessionId)
+      const progress = getProgress(sessionId)
+      expect(progress?.status).toBe('complete')
+      expect(progress?.items?.length).toBe(2)
+      expect(progress?.items?.[0].error).toBeUndefined()
+      expect(progress?.items?.[1].error).toBeDefined()
+    } finally {
+      await cleanupSession(sessionId)
+    }
   })
 })
 

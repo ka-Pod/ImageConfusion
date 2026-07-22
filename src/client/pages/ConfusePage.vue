@@ -15,7 +15,7 @@ const {
   batchMode, batchItems, selectedIndex, sessionId, zipId,
   originalSrc, originalFile, originalFileName, currentAction,
   hasItems, allEncrypted,
-  loadSingleFile, loadBatchFiles, processSingle, processBatch, scrollToImage,
+  loadSingleFile, loadBatchFiles, processSingle, processBatchEncrypt, processBatchDecrypt, scrollToImage,
 } = useConfuse()
 
 const { showToast } = useToast()
@@ -58,7 +58,7 @@ async function handleEncrypt() {
   try {
     if (batchMode.value) {
       handleProgress(0, batchItems.value.length)
-      await processBatch('encrypt')
+      await processBatchEncrypt((current, total) => handleProgress(current, total))
       showToast('混淆完成', 'success')
     } else {
       const blob = await processSingle('encrypt')
@@ -81,7 +81,7 @@ async function handleDecrypt() {
   try {
     if (batchMode.value) {
       handleProgress(0, batchItems.value.length)
-      await processBatch('decrypt')
+      await processBatchDecrypt()
       showToast('解混淆完成', 'success')
     } else {
       const blob = await processSingle('decrypt')

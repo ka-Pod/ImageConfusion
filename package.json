@@ -1,6 +1,6 @@
 {
   "name": "image-confusion",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "scripts": {
     "dev": "concurrently \"pnpm dev:server\" \"pnpm dev:client\"",
@@ -9,6 +9,7 @@
     "start": "bun run src/index.ts",
     "build": "vite build",
     "test": "bun test",
+    "dev:bun": "start /B bun run --hot src/index.ts && bunx vite",
     "lint": "vue-tsc --noEmit"
   },
   "dependencies": {

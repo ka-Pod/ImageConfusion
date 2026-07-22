@@ -6,6 +6,8 @@ let testImageBuffer: ArrayBuffer
 
 let smallTestBuffer: ArrayBuffer
 
+let jpegTestBuffer: ArrayBuffer
+
 beforeAll(async () => {
   const pixels = new Uint8Array(4 * 32 * 32)
   for (let i = 0; i < 32 * 32; i++) {
@@ -31,6 +33,19 @@ beforeAll(async () => {
     smallPixels[idx + 3] = 255
   }
   smallTestBuffer = await sharp(Buffer.from(smallPixels), { raw: { width: 8, height: 8, channels: 4 } }).png().toBuffer().then(b => b.buffer as ArrayBuffer)
+
+  const jpegPixels = new Uint8Array(4 * 16 * 16)
+  for (let i = 0; i < 256; i++) {
+    const idx = i * 4
+    jpegPixels[idx] = (i * 37) % 256
+    jpegPixels[idx + 1] = (i * 71) % 256
+    jpegPixels[idx + 2] = (i * 13) % 256
+    jpegPixels[idx + 3] = 255
+  }
+  jpegTestBuffer = await sharp(Buffer.from(jpegPixels), { raw: { width: 16, height: 16, channels: 4 } })
+    .jpeg({ quality: 95 })
+    .toBuffer()
+    .then(b => b.buffer as ArrayBuffer)
 })
 
 describe('API E2E', () => {
@@ -82,31 +97,78 @@ describe('API E2E', () => {
     expect(json.error).toBeDefined()
   })
 
+  test('POST /api/encrypt with JPEG returns JPEG', async () => {
+    const form = new FormData()
+    form.append('image', new Blob([jpegTestBuffer], { type: 'image/jpeg' }), 'test.jpg')
+    const res = await app.request('/api/encrypt', { method: 'POST', body: form })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Content-Type')).toContain('image/jpeg')
+  })
+
   test('GET /unknown returns 404', async () => {
     const res = await app.request('/api/unknown')
     expect(res.status).toBe(404)
   })
 })
 
+async function pollBatchEncrypt(form: FormData): Promise<Record<string, unknown>> {
+  const res = await app.request('/api/batch/encrypt', { method: 'POST', body: form })
+  expect(res.status).toBe(200)
+  const { sessionId } = await res.json()
+  expect(sessionId).toBeDefined()
+
+  const timeout = 30000
+  const start = Date.now()
+
+  while (Date.now() - start < timeout) {
+    const progRes = await app.request(`/api/batch/progress/${sessionId}`)
+    expect(progRes.status).toBe(200)
+    const prog = await progRes.json()
+
+    if (prog.status === 'complete') {
+      return prog
+    }
+
+    if (prog.status === 'error') {
+      throw new Error(prog.error || '处理失败')
+    }
+
+    await Bun.sleep(10)
+  }
+
+  throw new Error('Polling timed out')
+}
+
 describe('Batch API', () => {
-  test('POST /api/batch/encrypt returns JSON with items', async () => {
+  test('POST /api/batch/encrypt returns ZIP ID and items via polling', async () => {
     const form = new FormData()
     form.append('image', new Blob([smallTestBuffer], { type: 'image/png' }), 'a.png')
     form.append('image', new Blob([smallTestBuffer], { type: 'image/png' }), 'b.png')
-    const res = await app.request('/api/batch/encrypt', { method: 'POST', body: form })
-    expect(res.status).toBe(200)
-    const body = await res.json()
+    const body = await pollBatchEncrypt(form)
     expect(body.zipId).toBeDefined()
-    expect(body.items.length).toBe(2)
-    expect(body.items[0].id).toBeDefined()
-    expect(body.items[0].processedName).toBe('encrypt_a.png')
+    expect((body.items as Array<unknown>).length).toBe(2)
+    const items = body.items as Array<{ id: string; processedName: string }>
+    expect(items[0].id).toBeDefined()
+    expect(items[0].processedName).toBe('encrypt_a.png')
+  })
+
+  test('POST /api/batch/encrypt with JPEG files returns ZIP ID', async () => {
+    const form = new FormData()
+    form.append('image', new Blob([jpegTestBuffer], { type: 'image/jpeg' }), 'a.jpg')
+    form.append('image', new Blob([jpegTestBuffer], { type: 'image/jpeg' }), 'b.jpg')
+    const body = await pollBatchEncrypt(form)
+    expect(body.zipId).toBeDefined()
+    expect((body.items as Array<unknown>).length).toBe(2)
+    const items = body.items as Array<{ id: string; processedName: string }>
+    expect(items[0].processedName).toBe('encrypt_a.jpg')
+    expect(items[1].processedName).toBe('encrypt_b.jpg')
   })
 
   test('GET /api/batch/download?zipId=xxx returns ZIP', async () => {
     const form = new FormData()
     form.append('image', new Blob([smallTestBuffer], { type: 'image/png' }), 'a.png')
-    const encRes = await app.request('/api/batch/encrypt', { method: 'POST', body: form })
-    const { zipId } = await encRes.json()
+    const body = await pollBatchEncrypt(form)
+    const zipId = body.zipId as string
     const dlRes = await app.request(`/api/batch/download?zipId=${zipId}`, { method: 'POST' })
     expect(dlRes.status).toBe(200)
     expect(dlRes.headers.get('Content-Type')).toBe('application/zip')

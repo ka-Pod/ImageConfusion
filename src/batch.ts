@@ -27,6 +27,36 @@ export type ProcessBatchResult = {
   items: BatchItem[]
 }
 
+export type ProgressCallback = (current: number, total: number) => void
+
+const DEFAULT_BATCH_CONCURRENCY = 2
+
+export async function asyncPool<T, R>(
+  concurrency: number,
+  items: T[],
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length)
+  const executing = new Set<Promise<void>>()
+  let index = 0
+
+  async function run(item: T, i: number): Promise<void> {
+    results[i] = await fn(item, i)
+  }
+
+  for (const item of items) {
+    const promise = run(item, index++)
+    executing.add(promise)
+    promise.finally(() => executing.delete(promise))
+    if (executing.size >= concurrency) {
+      await Promise.race(executing)
+    }
+  }
+
+  await Promise.all(executing)
+  return results
+}
+
 let cleanupTimer: ReturnType<typeof setInterval> | null = null
 
 export function createSession(): string {
@@ -163,7 +193,14 @@ export async function processImageBuffer(
   if (!metadata.width || !metadata.height) throw new Error('无法解析图片')
   const { width, height } = metadata
   const channels = 4
-  const raw = await sharp(buffer).ensureAlpha().raw().toBuffer()
+  const raw = await sharp(buffer)
+    .toColorspace('srgb')
+    .ensureAlpha()
+    .raw()
+    .toBuffer()
+  if (raw.length !== width * height * channels) {
+    throw new Error(`图片通道数不匹配: 期望 ${channels} 通道, 实际 ${raw.length / (width * height)}`)
+  }
   const result = action === 'encrypt'
     ? encryptPixels({ data: new Uint8Array(raw), width, height, channels })
     : decryptPixels({ data: new Uint8Array(raw), width, height, channels })
@@ -173,10 +210,16 @@ export async function processImageBuffer(
     : await pipeline.jpeg({ quality: 95 }).toBuffer()
 }
 
-export async function processBatch(files: { name: string; buffer: Buffer }[], action: 'encrypt' | 'decrypt'): Promise<ProcessBatchResult> {
+export async function processBatch(
+  files: { name: string; buffer: Buffer }[],
+  action: 'encrypt' | 'decrypt',
+  onProgress?: ProgressCallback,
+): Promise<ProcessBatchResult> {
   const sessionId = createSession()
-  const items: BatchItem[] = []
-  for (const file of files) {
+  const total = files.length
+  let completed = 0
+
+  const results = await asyncPool(DEFAULT_BATCH_CONCURRENCY, files, async (file) => {
     const item: BatchItem = { id: randomUUID(), originalName: file.name, processedName: `${action}_${file.name}` }
     try {
       const processed = await processImageBuffer(file.buffer, action)
@@ -184,10 +227,71 @@ export async function processBatch(files: { name: string; buffer: Buffer }[], ac
     } catch (err) {
       item.error = err instanceof Error ? err.message : String(err)
     }
-    items.push(item)
+    completed++
+    onProgress?.(completed, total)
+    return item
+  })
+
+  await saveManifest(sessionId, results)
+  return { sessionId, items: results }
+}
+
+export type BatchProgress = {
+  current: number
+  total: number
+  status: 'processing' | 'complete' | 'error'
+  zipId?: string
+  items?: BatchItem[]
+  error?: string
+}
+
+const progressStore = new Map<string, BatchProgress>()
+
+export function getProgress(sessionId: string): BatchProgress | undefined {
+  return progressStore.get(sessionId)
+}
+
+export async function processBatchEncrypt(
+  files: { name: string; buffer: Buffer }[],
+  sessionId: string,
+): Promise<void> {
+  const total = files.length
+  let completed = 0
+
+  progressStore.set(sessionId, { current: 0, total, status: 'processing' })
+
+  const results = await asyncPool(DEFAULT_BATCH_CONCURRENCY, files, async (file) => {
+    const item: BatchItem = { id: randomUUID(), originalName: file.name, processedName: `encrypt_${file.name}` }
+    try {
+      const processed = await processImageBuffer(file.buffer, 'encrypt')
+      await saveProcessedImage(sessionId, item.id, processed)
+    } catch (err) {
+      item.error = err instanceof Error ? err.message : String(err)
+    }
+    completed++
+    const entry = progressStore.get(sessionId)
+    if (entry) entry.current = completed
+    return item
+  })
+
+  await saveManifest(sessionId, results)
+
+  const zipFiles: { name: string; buffer: Buffer }[] = []
+  for (const item of results) {
+    if (item.error) continue
+    const buf = await getProcessedImage(sessionId, item.id)
+    if (buf) zipFiles.push({ name: item.processedName, buffer: buf })
   }
-  await saveManifest(sessionId, items)
-  return { sessionId, items }
+  const finalZip = await createZipFile(zipFiles)
+  await saveZipFile(sessionId, finalZip)
+
+  const entry = progressStore.get(sessionId)
+  if (entry) {
+    entry.current = total
+    entry.status = 'complete'
+    entry.zipId = sessionId
+    entry.items = results
+  }
 }
 
 export async function startCleanupTimer(intervalMs: number = 5 * 60 * 1000): Promise<void> {

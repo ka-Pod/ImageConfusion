@@ -82,48 +82,76 @@ export function useConfuse() {
     }
   }
 
-  async function processBatch(action: 'encrypt' | 'decrypt') {
+  async function processBatchEncrypt(onProgress?: (current: number, total: number) => void) {
     const form = new FormData()
     batchItems.value.forEach(item => {
       form.append('image', item.file, item.file.name)
     })
 
-    const res = await fetch(`/api/batch/${action}`, { method: 'POST', body: form })
+    const res = await fetch('/api/batch/encrypt', { method: 'POST', body: form })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const { sessionId: sid } = await res.json() as { sessionId: string }
+
+    const total = batchItems.value.length
+    onProgress?.(0, total)
+
+    while (true) {
+      await new Promise(resolve => setTimeout(resolve, 200))
+      const progRes = await fetch(`/api/batch/progress/${sid}`)
+      if (!progRes.ok) throw new Error('获取进度失败')
+      const prog = await progRes.json() as Record<string, unknown>
+
+      if (prog.status === 'error') {
+        throw new Error((prog.error as string) || '处理失败')
+      }
+
+      if (prog.status === 'complete') {
+        zipId.value = sid
+        const items = prog.items as Array<Record<string, unknown>>
+        items.forEach((respItem, i) => {
+          if (i < batchItems.value.length) {
+            batchItems.value[i].processedName = respItem.processedName as string
+            batchItems.value[i].status = respItem.error ? 'error' : 'encrypted'
+            batchItems.value[i].errorMsg = respItem.error as string | undefined
+          }
+        })
+        onProgress?.(total, total)
+        return
+      }
+
+      onProgress?.((prog.current as number), total)
+    }
+  }
+
+  async function processBatchDecrypt() {
+    const form = new FormData()
+    batchItems.value.forEach(item => {
+      form.append('image', item.file, item.file.name)
+    })
+
+    const res = await fetch('/api/batch/decrypt', { method: 'POST', body: form })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
 
     const data = await res.json() as Record<string, unknown>
-
-    if (action === 'encrypt') {
-      zipId.value = data.zipId as string
-      const items = data.items as Array<Record<string, unknown>>
-      items.forEach((respItem, i) => {
-        if (i < batchItems.value.length) {
-          batchItems.value[i].processedName = respItem.processedName as string
-          batchItems.value[i].status = respItem.error ? 'error' : 'encrypted'
-          batchItems.value[i].errorMsg = respItem.error as string | undefined
-        }
-      })
-    } else {
-      sessionId.value = data.sessionId as string
-      const items = data.items as Array<Record<string, unknown>>
-      for (let di = 0; di < items.length; di++) {
-        const dItem = items[di]
-        if (di < batchItems.value.length) {
-          batchItems.value[di].processedName = dItem.processedName as string
-          if (dItem.error) {
-            batchItems.value[di].status = 'error'
-            batchItems.value[di].errorMsg = dItem.error as string
-          } else {
-            const imgRes = await fetch(`/api/batch/image/${dItem.id as string}?sessionId=${sessionId.value}`)
-            if (imgRes.ok) {
-              const blob = await imgRes.blob()
-              if (batchItems.value[di].processedUrl?.startsWith('blob:')) {
-                URL.revokeObjectURL(batchItems.value[di].processedUrl!)
-              }
-              batchItems.value[di].processedBlob = blob
-              batchItems.value[di].processedUrl = URL.createObjectURL(blob)
-              batchItems.value[di].status = 'decrypted'
+    sessionId.value = data.sessionId as string
+    const items = data.items as Array<Record<string, unknown>>
+    for (let di = 0; di < items.length; di++) {
+      const dItem = items[di]
+      if (di < batchItems.value.length) {
+        batchItems.value[di].processedName = dItem.processedName as string
+        if (dItem.error) {
+          batchItems.value[di].status = 'error'
+          batchItems.value[di].errorMsg = dItem.error as string
+        } else {
+          const imgRes = await fetch(`/api/batch/image/${dItem.id as string}?sessionId=${sessionId.value}`)
+          if (imgRes.ok) {
+            const blob = await imgRes.blob()
+            if (batchItems.value[di].processedUrl?.startsWith('blob:')) {
+              URL.revokeObjectURL(batchItems.value[di].processedUrl!)
             }
+            batchItems.value[di].processedBlob = blob
+            batchItems.value[di].processedUrl = URL.createObjectURL(blob)
+            batchItems.value[di].status = 'decrypted'
           }
         }
       }
@@ -143,6 +171,6 @@ export function useConfuse() {
     originalSrc, originalFile, originalFileName, currentAction,
     selectedItem, hasItems, allEncrypted, allDecrypted,
     resetAll, loadSingleFile, loadBatchFiles,
-    processSingle, processBatch, scrollToImage,
+    processSingle, processBatchEncrypt, processBatchDecrypt, scrollToImage,
   }
 }

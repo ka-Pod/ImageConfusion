@@ -1,5 +1,5 @@
 import { appendFile, mkdir } from 'node:fs/promises'
-import { appendFileSync, existsSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -62,6 +62,10 @@ export function logSync(level: LogLevel, message: string): void {
   console.log(line.trimEnd())
 
   try {
+    const dir = logDir()
+    if (!existsSync(dir)) {
+      mkdirSync(dir, { recursive: true })
+    }
     appendFileSync(logFilePath(), line, 'utf-8')
   } catch {
     // silently ignore log write errors

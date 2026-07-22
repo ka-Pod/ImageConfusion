@@ -625,12 +625,15 @@ zipIpt.onchange = async function () {
   }
 }
 
+function sleep(ms) {
+  return new Promise(function (resolve) { setTimeout(resolve, ms) })
+}
+
 /* === Batch action === */
 async function processBatchAction(action) {
   if (batchItems.length === 0) return
   batchItems.forEach(function (item) { item.status = 'processing' })
   renderReaderView()
-  showProgress(0, batchItems.length)
   status.textContent = action === 'encrypt' ? '批量混淆中...' : '批量解混淆中...'
 
   try {
@@ -639,50 +642,10 @@ async function processBatchAction(action) {
       form.append('image', batchItems[bi].file, batchItems[bi].file.name)
     }
 
-    var res = await fetch('/api/batch/' + action, { method: 'POST', body: form })
-    if (!res.ok) throw new Error('HTTP ' + res.status)
-    var data = await res.json()
-
     if (action === 'encrypt') {
-      zipId = data.zipId
-      data.items.forEach(function (respItem, i) {
-        if (i < batchItems.length) {
-          batchItems[i].processedName = respItem.processedName
-          batchItems[i].status = respItem.error ? 'error' : 'encrypted'
-          batchItems[i].errorMsg = respItem.error
-        }
-      })
-      batchDlBtn.disabled = false
-      renderReaderView()
-      showToast('混淆完成，点击"打包下载"获取 ZIP', 'success')
-      status.textContent = '混淆完成，点击"打包下载"获取 ZIP'
+      await processEncryptPoll(form)
     } else {
-      sessionId = data.sessionId
-      batchDlBtn.disabled = false
-
-      for (var di = 0; di < data.items.length; di++) {
-        var dItem = data.items[di]
-        if (di < batchItems.length) {
-          batchItems[di].id = dItem.id
-          batchItems[di].processedName = dItem.processedName
-          if (dItem.error) {
-            batchItems[di].status = 'error'
-            batchItems[di].errorMsg = dItem.error
-          } else {
-            var imgRes = await fetch('/api/batch/image/' + dItem.id + '?sessionId=' + sessionId)
-            if (imgRes.ok) {
-              var blob = await imgRes.blob()
-              batchItems[di].processedBlob = blob
-              batchItems[di].status = 'decrypted'
-            }
-          }
-        }
-        showProgress(di + 1, data.items.length)
-      }
-      renderReaderView()
-      if (batchItems.length > 0) scrollToImage(0)
-      showToast('解混淆完成', 'success')
-      status.textContent = '解混淆完成'
+      await processDecryptJSON(form)
     }
   } catch (e) {
     var classified = classifyError(e)
@@ -695,6 +658,80 @@ async function processBatchAction(action) {
   } finally {
     hideProgress()
   }
+}
+
+async function processEncryptPoll(form) {
+  showProgress(0, batchItems.length)
+  var res = await fetch('/api/batch/encrypt', { method: 'POST', body: form })
+  if (!res.ok) throw new Error('HTTP ' + res.status)
+  var data = await res.json()
+  var sessionId = data.sessionId
+
+  while (true) {
+    await sleep(200)
+    var progRes = await fetch('/api/batch/progress/' + sessionId)
+    if (!progRes.ok) throw new Error('获取进度失败')
+    var prog = await progRes.json()
+
+    if (prog.status === 'processing') {
+      showProgress(prog.current, prog.total)
+      continue
+    }
+
+    if (prog.status === 'error') {
+      throw new Error(prog.error || '处理失败')
+    }
+
+    if (prog.status === 'complete') {
+      zipId = prog.zipId
+      prog.items.forEach(function (respItem, i) {
+        if (i < batchItems.length) {
+          batchItems[i].processedName = respItem.processedName
+          batchItems[i].status = respItem.error ? 'error' : 'encrypted'
+          batchItems[i].errorMsg = respItem.error
+        }
+      })
+      batchDlBtn.disabled = false
+      renderReaderView()
+      showProgress(batchItems.length, batchItems.length)
+      showToast('混淆完成，点击"打包下载"获取 ZIP', 'success')
+      status.textContent = '混淆完成，点击"打包下载"获取 ZIP'
+      return
+    }
+  }
+}
+
+async function processDecryptJSON(form) {
+  var res = await fetch('/api/batch/decrypt', { method: 'POST', body: form })
+  if (!res.ok) throw new Error('HTTP ' + res.status)
+  var data = await res.json()
+
+  sessionId = data.sessionId
+  batchDlBtn.disabled = false
+
+  for (var di = 0; di < data.items.length; di++) {
+    var dItem = data.items[di]
+    if (di < batchItems.length) {
+      batchItems[di].id = dItem.id
+      batchItems[di].processedName = dItem.processedName
+      if (dItem.error) {
+        batchItems[di].status = 'error'
+        batchItems[di].errorMsg = dItem.error
+      } else {
+        var imgRes = await fetch('/api/batch/image/' + dItem.id + '?sessionId=' + sessionId)
+        if (imgRes.ok) {
+          var blob = await imgRes.blob()
+          batchItems[di].processedBlob = blob
+          batchItems[di].status = 'decrypted'
+        }
+      }
+    }
+    showProgress(di + 1, data.items.length)
+  }
+  renderReaderView()
+  if (batchItems.length > 0) scrollToImage(0)
+  showToast('解混淆完成', 'success')
+  status.textContent = '解混淆完成'
 }
 
 /* === Button handlers === */
