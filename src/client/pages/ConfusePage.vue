@@ -23,6 +23,7 @@ const processing = ref(false)
 const progressShow = ref(false)
 const progressCurrent = ref(0)
 const progressTotal = ref(0)
+const progressLabel = ref<string | undefined>(undefined)
 const showSaveModal = ref(false)
 
 // Button disabled states
@@ -46,6 +47,7 @@ const showSaveButton = computed(() => allEncrypted.value)
 function handleProgress(current: number, total: number) {
   progressCurrent.value = current
   progressTotal.value = total
+  progressLabel.value = undefined
   progressShow.value = true
 }
 
@@ -57,7 +59,8 @@ async function handleEncrypt() {
   processing.value = true
   try {
     if (batchMode.value) {
-      handleProgress(0, batchItems.value.length)
+      progressLabel.value = '正在上传...'
+      progressShow.value = true
       await processBatchEncrypt((current, total) => handleProgress(current, total))
       showToast('混淆完成', 'success')
     } else {
@@ -80,7 +83,8 @@ async function handleDecrypt() {
   processing.value = true
   try {
     if (batchMode.value) {
-      handleProgress(0, batchItems.value.length)
+      progressLabel.value = '正在上传...'
+      progressShow.value = true
       await processBatchDecrypt()
       showToast('解混淆完成', 'success')
     } else {
@@ -253,6 +257,7 @@ useKeyboard(
       :show="progressShow"
       :current="progressCurrent"
       :total="progressTotal"
+      :label="progressLabel"
     />
 
     <div id="main-area">

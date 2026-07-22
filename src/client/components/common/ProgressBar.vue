@@ -3,6 +3,7 @@ defineProps<{
   current: number
   total: number
   show: boolean
+  label?: string
 }>()
 </script>
 
@@ -14,7 +15,7 @@ defineProps<{
         :style="{ width: total > 0 ? (current / total) * 100 + '%' : '0%' }"
       ></div>
     </div>
-    <span id="progress-label">{{ current }} / {{ total }}</span>
+    <span id="progress-label">{{ label ?? `${current} / ${total}` }}</span>
   </div>
 </template>
 
