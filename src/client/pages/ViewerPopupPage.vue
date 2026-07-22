@@ -19,6 +19,19 @@ const items = computed(() =>
 )
 
 let pswp: PhotoSwipe | null = null
+let wheelHandler: ((e: WheelEvent) => void) | null = null
+
+async function loadImageDimensions() {
+  const promises = items.value.map(item =>
+    new Promise<void>((resolve) => {
+      const img = new Image()
+      img.onload = () => { item.w = img.naturalWidth; item.h = img.naturalHeight; resolve() }
+      img.onerror = () => { item.w = 1; item.h = 1; resolve() }
+      img.src = item.src
+    })
+  )
+  await Promise.all(promises)
+}
 
 function initPhotoSwipe() {
   if (pswp) {
@@ -34,6 +47,7 @@ function initPhotoSwipe() {
     wheelToZoom: false,
     pinchToClose: false,
     closeOnVerticalDrag: false,
+    clickToCloseNonZoomable: false,
     preload: [2, 2],
   })
 
@@ -46,13 +60,6 @@ function initPhotoSwipe() {
   })
 
   pswp.init()
-
-  const container = document.querySelector('.pswp') as HTMLElement | null
-  if (container) {
-    container.addEventListener('wheel', (e: WheelEvent) => {
-      if (pswp) handleWheel(e, pswp)
-    }, { passive: false })
-  }
 }
 
 function navigateTo(index: number) {
@@ -66,11 +73,18 @@ function closePopup() {
   else window.close()
 }
 
-onMounted(() => {
+onMounted(async () => {
+  await loadImageDimensions()
   initPhotoSwipe()
+  wheelHandler = (e: WheelEvent) => { if (pswp) handleWheel(e, pswp) }
+  window.addEventListener('wheel', wheelHandler, { passive: false })
 })
 
 onUnmounted(() => {
+  if (wheelHandler) {
+    window.removeEventListener('wheel', wheelHandler, { passive: false })
+    wheelHandler = null
+  }
   if (pswp) {
     pswp.destroy()
     pswp = null
