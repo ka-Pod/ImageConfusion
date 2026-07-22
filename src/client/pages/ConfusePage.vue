@@ -53,10 +53,14 @@ function handleProgress(current: number, total: number) {
   progressShow.value = true
 }
 
-function handleThumbnailSelect(index: number) {
+function scrollToItem(index: number) {
   scrollToImage(index)
   const el = document.querySelector(`#preview-scroll .preview-item:nth-child(${index + 1})`)
   if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
+function handleThumbnailSelect(index: number) {
+  scrollToItem(index)
 }
 
 function hideProgress() {
@@ -231,10 +235,10 @@ async function onDropZip(file: File) {
 // Keyboard navigation
 useKeyboard(
   () => batchMode.value && batchItems.value.length > 0,
-  () => scrollToImage(Math.max(0, selectedIndex.value - 1)),
-  () => scrollToImage(Math.min(batchItems.value.length - 1, selectedIndex.value + 1)),
-  () => scrollToImage(0),
-  () => scrollToImage(batchItems.value.length - 1),
+  () => scrollToItem(Math.max(0, selectedIndex.value - 1)),
+  () => scrollToItem(Math.min(batchItems.value.length - 1, selectedIndex.value + 1)),
+  () => scrollToItem(0),
+  () => scrollToItem(batchItems.value.length - 1),
 )
 </script>
 
