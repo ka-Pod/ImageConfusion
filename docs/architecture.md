@@ -135,4 +135,58 @@
 | 生命周期 | 永久保存，直到用户手动删除 |
 | 解密临时文件 | `tmp/gallery-{sessionId}/page_NNN.jpg`，退出阅读时清理 |
 
+---
+
+## Vite 代理大体积上传问题
+
+### 根因
+
+开发环境下，浏览器请求先经过 Vite Dev Server（`localhost:5173`），再由 Vite 内部 `http-proxy` 转发给 Bun（`localhost:3000`）。
+
+Vite 的代理在转发 `multipart/form-data` 请求时，**不会流式 pipe**，而是先在内存在缓冲完整 body，再一次性转发。
+
+| 文件数 | body 大小 | 缓冲耗时 | 结果 |
+|--------|-----------|----------|------|
+| 3-5 张 | ~1.5 MB | < Bun 默认 idleTimeout | 正常 |
+| 32 张 | ~9.2 MB | > Bun 默认 idleTimeout | Bun 关闭空闲连接 → `connection was closed` |
+
+即使去掉或调大 `idleTimeout` 也不是正解——缓冲期从数十秒到数分钟不等，连接始终空闲，只是延迟触发阈值。Bun 的 `idleTimeout` 上限为 255 秒，无法保证覆盖所有场景。
+
+### 解决方案
+
+开发环境下，**上传类请求绕过 Vite 代理，直连 Bun 3000 端口**。
+
+前端通过 `import.meta.env.DEV` 判断环境，动态选择 base URL：
+
+```ts
+const API_BASE = import.meta.env.DEV ? 'http://localhost:3000' : ''
+```
+
+| 环境 | API_BASE | 原因 |
+|------|----------|------|
+| 开发 (`pnpm dev`) | `http://localhost:3000` | 绕过 Vite 代理，直连 Bun |
+| 生产 (`bun run src/index.ts`) | `''`（相对路径） | 同源部署，不存在代理层 |
+
+生产环境下前端静态文件由 Bun 直接 serve，不存在代理层，无需特殊处理。
+
+### 受影响的端点
+
+以下涉及大体积 body 的上传端点全部使用 `API_BASE` 前缀直连：
+
+| 端点 | 文件 | 原因 |
+|------|------|------|
+| `POST /api/batch/encrypt` | `useConfuse.ts:93` | 多图 FormData（可达 10MB+） |
+| `GET /api/batch/progress/:id` | `useConfuse.ts:102` | 需与 encrypt 同源（共享内存 session） |
+| `POST /api/batch/decrypt` | `useConfuse.ts:134` | 多图 FormData |
+| `POST /api/batch/decrypt-zip` | `ConfusePage.vue:191` | 加密 ZIP 文件 |
+| `POST /api/gallery/save-from-batch` | `SaveAsComicModal.vue:45` | ZIP + 元数据 |
+| `POST /api/gallery/create` | `NewComicModal.vue:72` | 漫画 ZIP 上传 |
+| `POST /api/batch/download` | `SaveAsComicModal.vue:40` | 查询参数 POST（同源一致性） |
+
+单图上传（`POST /api/encrypt`、`POST /api/decrypt`）body 较小（<500KB），不走直连，保持经过 Vite 代理。
+
+### 验证
+
+2026-07-22 实机验证：32 张 JPG（9.23 MB）直连 Bun 3000 端口后，进度条从 0/32 跑到 32/32，加密正常完成。确认根因为 Vite 代理缓冲。
+
 

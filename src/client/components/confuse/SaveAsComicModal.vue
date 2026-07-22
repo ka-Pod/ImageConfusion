@@ -2,6 +2,8 @@
 import { ref } from 'vue'
 import { useToast } from '../../composables/useToast'
 
+const API_BASE = import.meta.env.DEV ? 'http://localhost:3000' : ''
+
 const props = defineProps<{
   zipId: string | null
 }>()
@@ -35,12 +37,12 @@ async function handleSave() {
     form.append('zipId', props.zipId)
 
     // Fetch the zip and pass it along
-    const zipRes = await fetch(`/api/batch/download?zipId=${props.zipId}`, { method: 'POST' })
+    const zipRes = await fetch(`${API_BASE}/api/batch/download?zipId=${props.zipId}`, { method: 'POST' })
     if (!zipRes.ok) throw new Error('获取加密 ZIP 失败')
     const zipBlob = await zipRes.blob()
     form.append('zip', zipBlob, 'encrypted.zip')
 
-    const res = await fetch('/api/gallery/save-from-batch', { method: 'POST', body: form })
+    const res = await fetch(`${API_BASE}/api/gallery/save-from-batch`, { method: 'POST', body: form })
     if (!res.ok) throw new Error('保存失败')
     showToast('已保存到漫画画廊', 'success')
     emit('saved')

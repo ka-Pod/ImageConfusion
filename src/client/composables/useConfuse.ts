@@ -1,6 +1,8 @@
 import { ref, computed } from 'vue'
 import type { BatchItem } from '../types'
 
+const API_BASE = import.meta.env.DEV ? 'http://localhost:3000' : ''
+
 export function useConfuse() {
   const batchMode = ref(false)
   const batchItems = ref<BatchItem[]>([])
@@ -88,7 +90,7 @@ export function useConfuse() {
       form.append('image', item.file, item.file.name)
     })
 
-    const res = await fetch('/api/batch/encrypt', { method: 'POST', body: form })
+    const res = await fetch(`${API_BASE}/api/batch/encrypt`, { method: 'POST', body: form })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const { sessionId: sid } = await res.json() as { sessionId: string }
 
@@ -97,7 +99,7 @@ export function useConfuse() {
 
     while (true) {
       await new Promise(resolve => setTimeout(resolve, 200))
-      const progRes = await fetch(`/api/batch/progress/${sid}`)
+      const progRes = await fetch(`${API_BASE}/api/batch/progress/${sid}`)
       if (!progRes.ok) throw new Error('获取进度失败')
       const prog = await progRes.json() as Record<string, unknown>
 
@@ -129,7 +131,7 @@ export function useConfuse() {
       form.append('image', item.file, item.file.name)
     })
 
-    const res = await fetch('/api/batch/decrypt', { method: 'POST', body: form })
+    const res = await fetch(`${API_BASE}/api/batch/decrypt`, { method: 'POST', body: form })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
 
     const data = await res.json() as Record<string, unknown>

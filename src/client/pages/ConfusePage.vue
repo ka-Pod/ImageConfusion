@@ -11,6 +11,8 @@ import { useConfuse } from '../composables/useConfuse'
 import { useKeyboard } from '../composables/useKeyboard'
 import { useToast } from '../composables/useToast'
 
+const API_BASE = import.meta.env.DEV ? 'http://localhost:3000' : ''
+
 const {
   batchMode, batchItems, selectedIndex, sessionId, zipId,
   originalSrc, originalFile, originalFileName, currentAction,
@@ -186,7 +188,7 @@ async function onDropZip(file: File) {
   try {
     const form = new FormData()
     form.append('zip', file)
-    const res = await fetch('/api/batch/decrypt-zip', { method: 'POST', body: form })
+    const res = await fetch(`${API_BASE}/api/batch/decrypt-zip`, { method: 'POST', body: form })
     if (!res.ok) throw new Error('ZIP 处理失败')
     const data = await res.json()
     batchItems.value = []

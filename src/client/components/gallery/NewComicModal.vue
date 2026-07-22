@@ -2,6 +2,8 @@
 import { ref } from 'vue'
 import { useToast } from '../../composables/useToast'
 
+const API_BASE = import.meta.env.DEV ? 'http://localhost:3000' : ''
+
 const emit = defineEmits<{
   (e: 'close'): void
   (e: 'created'): void
@@ -69,7 +71,7 @@ async function handleCreate() {
     form.append('author', author.value)
     form.append('source', source.value)
     form.append('zip', files.value[0])
-    const res = await fetch('/api/gallery/create', { method: 'POST', body: form })
+    const res = await fetch(`${API_BASE}/api/gallery/create`, { method: 'POST', body: form })
     if (!res.ok) {
       const errData = await res.json().catch(() => ({ error: '请求失败' }))
       throw new Error(errData.error || '创建失败')

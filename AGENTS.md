@@ -12,7 +12,7 @@
 | 运行时 | Bun |
 | HTTP 框架 | Hono |
 | 图像处理 | sharp |
-| 包管理器 | pnpm |
+| 包管理器 | bun |
 | 项目类型 | 服务端图片混淆工具 + Vue 3 前端 SPA |
 | 核心约束 | 逐像素混淆，无损/有损可选输出；Vue 3 前端 SPA |
 
@@ -21,16 +21,16 @@
 ### 测试环境
 
 ```bash
-pnpm install --ignore-scripts
-pnpm dev          # 同时启动后端 http://localhost:3000 和前端 http://localhost:5173
-pnpm dev:server   # 仅后端 http://localhost:3000
-pnpm dev:client   # 仅前端 http://localhost:5173
+bun install --ignore-scripts
+bun dev          # 同时启动后端 http://localhost:3000 和前端 http://localhost:5173
+bun dev:server   # 仅后端 http://localhost:3000
+bun dev:client   # 仅前端 http://localhost:5173
 ```
 
 ### 生产环境
 
 ```bash
-pnpm install --ignore-scripts --production
+bun install --ignore-scripts --production
 bun run src/index.ts
 ```
 
@@ -39,7 +39,7 @@ bun run src/index.ts
 构建部署前需执行：
 
 ```bash
-pnpm lint
+bun lint
 ```
 
 确保无 lint 错误后方可构建。
@@ -91,6 +91,10 @@ bun test
 3. **同一图片无法正确还原**
    - 检查混淆/解混淆使用同一 offset 和曲线算法
    - 确认图片经过解混淆后是否存储为有损格式导致数据丢失
+4. **批量上传大体积文件时前端报 502 / connection was closed**
+   - 根因为 Vite 代理在转发 `multipart/form-data` 时缓冲完整 body 才转发，连接空闲期间被 Bun 的 idleTimeout 掐断
+   - 解决：大量上传端点直连 Bun 3000 端口，绕过 Vite 代理（见 `docs/architecture.md`）
+   - 单张/少量文件不受影响，可继续走代理
 
 ## 8. 已知问题 / Bug Tracker
 
@@ -106,6 +110,7 @@ bun test
 | ComicDetailPage 类型导入路径错误 | `ComicDetailPage.vue:4` | `../../types` 应为 `../types` | ✅ 已修复 |
 | logSync 缺少文件写入 | `logger.ts:60-72` | `logSync` 检查了 log 目录存在性但从未真正写入文件 | ✅ 已修复 |
 | metadata.json 被 extractZipBuffer 过滤 | `batch.ts:97`, `gallery-storage.ts` | `extractZipBuffer` 只返回图片文件，导致 `listComics`/`getComic` 永远读不到 metadata.json | ✅ 已修复 |
+| 大体积上传 Vite 代理超时 | `useConfuse.ts`, `ConfusePage.vue`, `SaveAsComicModal.vue`, `NewComicModal.vue` | Vite 代理缓冲 `multipart/form-data` 而非流式转发，导致 Bun idleTimeout 掐断连接 | ✅ 已修复 |
 
 ### 待处理
 
@@ -226,11 +231,11 @@ git ls-files | Select-String -Pattern '(^|/)(storage|tmp|logs|node_modules|dist|
 
 ```bash
 bun test
-pnpm lint
+bun lint
 git status --short
 ```
 
-如果 `pnpm lint` 因环境问题无法执行，必须说明失败原因和已执行的替代检查。安全相关修复必须额外执行 9.2 的 Git 安全门禁命令。
+如果 `bun lint` 因环境问题无法执行，必须说明失败原因和已执行的替代检查。安全相关修复必须额外执行 9.2 的 Git 安全门禁命令。
 
 最终报告必须包含：
 
