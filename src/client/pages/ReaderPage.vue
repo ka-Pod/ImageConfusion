@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ComicPage from '../components/reader/ComicPage.vue'
 import PageNav from '../components/reader/PageNav.vue'
+import ImageViewer from '../components/reader/ImageViewer.vue'
 import { useKeyboard } from '../composables/useKeyboard'
 
 const route = useRoute()
@@ -12,6 +13,13 @@ const currentPage = ref(0)
 const totalPages = ref(parseInt((route.query.total as string) || '0', 10))
 const pageSrc = ref('')
 const loading = ref(true)
+
+const showViewer = ref(false)
+const viewerIndex = ref(0)
+
+const pageUrls = computed(() =>
+  Array.from({ length: totalPages.value }, (_, i) => `/api/gallery/${comicId}/page/${i}`)
+)
 
 let currentObjectUrl = ''
 
@@ -52,8 +60,17 @@ function closeReader() {
   router.push('/gallery')
 }
 
+function openViewer(index: number) {
+  viewerIndex.value = index
+  showViewer.value = true
+}
+
+function closeViewer() {
+  showViewer.value = false
+}
+
 useKeyboard(
-  () => true,
+  () => !showViewer.value,
   prevPage,
   nextPage,
   () => loadPage(0),
@@ -91,6 +108,7 @@ onUnmounted(() => {
           :src="pageSrc"
           :index="currentPage"
           :total="totalPages || 1"
+          @click="openViewer(currentPage)"
         />
       </div>
 
@@ -107,6 +125,14 @@ onUnmounted(() => {
       :can-next="currentPage < totalPages - 1"
       @prev="prevPage"
       @next="nextPage"
+    />
+
+    <ImageViewer
+      :images="pageUrls"
+      :initial-index="viewerIndex"
+      :visible="showViewer"
+      :comic-name="`comic-${comicId}`"
+      @close="closeViewer"
     />
   </div>
 </template>

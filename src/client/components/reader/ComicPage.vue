@@ -4,10 +4,12 @@ const props = defineProps<{
   index: number
   total: number
 }>()
+
+const emit = defineEmits<{ click: [] }>()
 </script>
 
 <template>
-  <div class="reader-item">
+  <div class="reader-item" @click="emit('click')">
     <img
       :src="src"
       :alt="`第 ${index + 1} 页`"
