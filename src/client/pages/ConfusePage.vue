@@ -56,7 +56,7 @@ function handleProgress(current: number, total: number) {
 function scrollToItem(index: number) {
   scrollToImage(index)
   const el = document.querySelector(`#preview-scroll .preview-item:nth-child(${index + 1})`)
-  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 function handleThumbnailSelect(index: number) {
@@ -364,9 +364,7 @@ useKeyboard(
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 100%;
   scroll-snap-align: start;
-  scroll-snap-stop: always;
 }
 
 .preview-item img {
