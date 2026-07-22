@@ -17,6 +17,7 @@ const items = computed(() =>
 )
 
 let pswp: PhotoSwipe | null = null
+let intentionalClose = false
 
 async function loadImageDimensions() {
   const promises = items.value.map(item =>
@@ -57,6 +58,13 @@ function initPhotoSwipe() {
   })
 
   pswp.init()
+
+  const origClose = pswp.close.bind(pswp)
+  pswp.close = () => {
+    if (intentionalClose) {
+      origClose()
+    }
+  }
 }
 
 function navigateTo(index: number) {
@@ -66,16 +74,28 @@ function navigateTo(index: number) {
 }
 
 function closePopup() {
+  intentionalClose = true
   if (pswp) pswp.close()
   else window.close()
 }
 
+function onKeyDown(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    e.stopPropagation()
+    intentionalClose = true
+    if (pswp) pswp.close()
+    else window.close()
+  }
+}
+
 onMounted(async () => {
+  document.addEventListener('keydown', onKeyDown, true)
   await loadImageDimensions()
   initPhotoSwipe()
 })
 
 onUnmounted(() => {
+  document.removeEventListener('keydown', onKeyDown, true)
   if (pswp) {
     pswp.destroy()
     pswp = null
