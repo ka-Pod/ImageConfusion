@@ -15,18 +15,20 @@ describe('buildViewerUrl', () => {
 })
 
 describe('handleWheel', () => {
-function makeMockPswp() {
+function makePswp(panY = 0) {
   return {
-    currSlide: { currZoomLevel: 1 },
-    zoomTo: () => {},
-    prev: () => {},
-    next: () => {},
+    currSlide: {
+      currZoomLevel: 1,
+      pan: { x: 0, y: panY },
+      applyCurrentZoomPan: () => {},
+    },
+    zoomTo: (_level: number, _opts: any) => {},
   } as any
 }
 
   test('ctrl+wheel up zooms in', () => {
     let zoomLevel = 0
-    const mockPswp = makeMockPswp()
+    const mockPswp = makePswp()
     mockPswp.zoomTo = (level: number, _opts: any) => { zoomLevel = level }
     const e = new WheelEvent('wheel', { deltaY: -100, ctrlKey: true })
     e.preventDefault = () => {}
@@ -36,7 +38,7 @@ function makeMockPswp() {
 
   test('ctrl+wheel down zooms out', () => {
     let zoomLevel = 0
-    const mockPswp = makeMockPswp()
+    const mockPswp = makePswp()
     mockPswp.zoomTo = (level: number, _opts: any) => { zoomLevel = level }
     const e = new WheelEvent('wheel', { deltaY: 100, ctrlKey: true })
     e.preventDefault = () => {}
@@ -44,25 +46,27 @@ function makeMockPswp() {
     expect(zoomLevel).toBe(0.9)
   })
 
-  test('wheel down calls next', () => {
-    let called = ''
-    const mockPswp = makeMockPswp()
-    mockPswp.prev = () => { called = 'prev' }
-    mockPswp.next = () => { called = 'next' }
+  test('wheel down pans image down', () => {
+    const mockPswp = makePswp(0)
     const e = new WheelEvent('wheel', { deltaY: 100 })
     e.preventDefault = () => {}
     handleWheel(e, mockPswp)
-    expect(called).toBe('next')
+    expect(mockPswp.currSlide.pan.y).toBe(-100)
   })
 
-  test('wheel up calls prev', () => {
-    let called = ''
-    const mockPswp = makeMockPswp()
-    mockPswp.prev = () => { called = 'prev' }
-    mockPswp.next = () => { called = 'next' }
+  test('wheel up pans image up', () => {
+    const mockPswp = makePswp(0)
     const e = new WheelEvent('wheel', { deltaY: -100 })
     e.preventDefault = () => {}
     handleWheel(e, mockPswp)
-    expect(called).toBe('prev')
+    expect(mockPswp.currSlide.pan.y).toBe(100)
+  })
+
+  test('wheel pan accumulates', () => {
+    const mockPswp = makePswp(50)
+    const e = new WheelEvent('wheel', { deltaY: 30 })
+    e.preventDefault = () => {}
+    handleWheel(e, mockPswp)
+    expect(mockPswp.currSlide.pan.y).toBe(20)
   })
 })
