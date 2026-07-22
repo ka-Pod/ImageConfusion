@@ -29,6 +29,11 @@ const router = createRouter({
       component: () => import('./pages/ReaderPage.vue'),
       props: true,
     },
+    {
+      path: '/viewer/:comicId',
+      name: 'Viewer',
+      component: () => import('./pages/ViewerPopupPage.vue'),
+    },
   ],
 })
 
