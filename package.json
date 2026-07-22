@@ -3,17 +3,20 @@
   "version": "1.0.2",
   "private": true,
   "scripts": {
-    "dev": "concurrently \"pnpm dev:server\" \"pnpm dev:client\"",
+    "dev": "concurrently \"bun run dev:server\" \"bun run dev:client\"",
     "dev:server": "bun run --hot src/index.ts",
-    "dev:client": "vite",
+    "dev:client": "bunx vite",
     "start": "bun run src/index.ts",
-    "build": "vite build",
+    "build": "bunx vite build",
     "test": "bun test",
-    "dev:bun": "start /B bun run --hot src/index.ts && bunx vite",
-    "lint": "vue-tsc --noEmit"
+    "lint": "bunx vue-tsc --noEmit",
+    "desktop": "bun run scripts/desktop-dev.ts",
+    "desktop:start": "electrobun dev --watch",
+    "desktop:build": "electrobun build --env=stable"
   },
   "dependencies": {
     "archiver": "^8.0.0",
+    "electrobun": "^1.18.1",
     "hono": "^4.7.0",
     "photoswipe": "^5.4.4",
     "sharp": "^0.33.5",
