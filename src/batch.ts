@@ -29,7 +29,7 @@ export type ProcessBatchResult = {
 
 export type ProgressCallback = (current: number, total: number) => void
 
-const DEFAULT_BATCH_CONCURRENCY = 2
+const DEFAULT_BATCH_CONCURRENCY = 3
 
 export async function asyncPool<T, R>(
   concurrency: number,
