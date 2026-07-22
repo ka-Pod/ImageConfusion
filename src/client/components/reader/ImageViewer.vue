@@ -22,6 +22,8 @@ const emit = defineEmits<{
 
 const containerRef = ref<HTMLElement | null>(null)
 let viewer: Viewer | null = null
+let wheelHandler: ((e: WheelEvent) => void) | null = null
+const wheelOptions: AddEventListenerOptions = { passive: false }
 
 function buildViewer() {
   if (!containerRef.value) return
@@ -65,13 +67,17 @@ function buildViewer() {
       emit('close')
     },
   })
-  const boundHandler = (e: WheelEvent) => handleWheel(e, viewer!, container)
-  container.addEventListener('wheel', boundHandler, { passive: false })
+  wheelHandler = (e: WheelEvent) => handleWheel(e, viewer!, container)
+  container.addEventListener('wheel', wheelHandler, wheelOptions)
   viewer.index = props.initialIndex
   viewer.show()
 }
 
 function destroyViewer() {
+  if (wheelHandler && containerRef.value) {
+    containerRef.value.removeEventListener('wheel', wheelHandler, wheelOptions)
+    wheelHandler = null
+  }
   if (viewer) {
     viewer.destroy()
     viewer = null
