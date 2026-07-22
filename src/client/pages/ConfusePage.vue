@@ -53,6 +53,12 @@ function handleProgress(current: number, total: number) {
   progressShow.value = true
 }
 
+function handleThumbnailSelect(index: number) {
+  scrollToImage(index)
+  const el = document.querySelector(`#preview-scroll .preview-item:nth-child(${index + 1})`)
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
 function hideProgress() {
   progressShow.value = false
 }
@@ -268,7 +274,7 @@ useKeyboard(
         v-if="batchMode && batchItems.length > 0"
         :items="batchItems"
         :selected-index="selectedIndex"
-        @select="scrollToImage"
+        @select="handleThumbnailSelect"
       />
 
       <DropZone
@@ -340,12 +346,12 @@ useKeyboard(
 
 .preview-scroll {
   flex: 1;
+  height: 70vh;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  min-height: 50vh;
-  max-height: 70vh;
   border: 2px solid var(--border);
+  scroll-snap-type: y mandatory;
 }
 
 .preview-item {
@@ -355,6 +361,8 @@ useKeyboard(
   align-items: center;
   justify-content: center;
   min-height: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
 }
 
 .preview-item img {
@@ -411,6 +419,9 @@ useKeyboard(
     flex-direction: column;
     min-height: 50vh;
     max-height: 60vh;
+  }
+  .preview-scroll {
+    height: 60vh;
   }
 }
 </style>
