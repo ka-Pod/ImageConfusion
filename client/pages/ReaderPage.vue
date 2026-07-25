@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import ComicPage from '../components/reader/ComicPage.vue'
 import PageNav from '../components/reader/PageNav.vue'
 import { useKeyboard } from '../composables/useKeyboard'
+import SettingsPanel from '../components/common/SettingsPanel.vue'
+import { useSettings } from '../composables/useSettings'
 
 const route = useRoute()
 const router = useRouter()
@@ -12,6 +14,9 @@ const currentPage = ref(0)
 const totalPages = ref(parseInt((route.query.total as string) || '0', 10))
 const pageSrc = ref('')
 const loading = ref(true)
+const showSettings = ref(false)
+
+const { settings } = useSettings()
 
 let currentObjectUrl = ''
 
@@ -54,7 +59,7 @@ function closeReader() {
 
 function openViewer(index: number) {
   window.open(
-    `/viewer/${comicId}?page=${index}&total=${totalPages.value}`,
+    `/viewer/${comicId}?page=${index}&total=${totalPages.value}&mode=${settings.viewerMode}`,
     'image-viewer-popup',
     'width=1200,height=800'
   )
@@ -84,9 +89,12 @@ onUnmounted(() => {
         ← 返回画廊
       </button>
       <span class="reader-title">漫画阅读</span>
-      <button class="btn btn-secondary" @click="closeReader">
-        关闭 ✕
-      </button>
+      <div class="reader-header-right">
+        <button class="gear-btn" @click="showSettings = true" title="设置">⚙️</button>
+        <button class="btn btn-secondary" @click="closeReader">
+          关闭 ✕
+        </button>
+      </div>
     </div>
 
     <div class="reader-content">
@@ -117,6 +125,8 @@ onUnmounted(() => {
       @prev="prevPage"
       @next="nextPage"
     />
+
+    <SettingsPanel :visible="showSettings" @close="showSettings = false" />
 
   </div>
 </template>
@@ -166,5 +176,22 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   color: var(--muted-fg);
+}
+
+.reader-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gear-btn {
+  background: none;
+  border: 2px solid var(--border);
+  font-size: 1.1rem;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.gear-btn:hover {
+  background: var(--muted);
 }
 </style>
