@@ -133,8 +133,6 @@ function onScrollThrottled() {
 }
 
 // Zoom mode: override wheel behavior
-const ZOOM_SCROLL_SPEED = 40 // px per zoom-mode scroll tick
-
 function handleWheel(e: WheelEvent) {
   if (props.zoomMode) {
     e.preventDefault()
@@ -143,13 +141,6 @@ function handleWheel(e: WheelEvent) {
     // Normal scroll — do nothing, let browser handle it
     onScrollThrottled()
   }
-}
-
-function handleDragScroll(e: MouseEvent) {
-  if (!props.zoomMode) return
-  // In zoom mode, drag scrolls the container instead of panning
-  if (!scrollContainer.value) return
-  // Already handled by custom drag-to-pan logic
 }
 
 watch(() => props.zoomMode, () => {

@@ -18,7 +18,7 @@ const emit = defineEmits<{ close: [] }>()
 
 const { settings } = useSettings()
 const currentPage = ref(props.startPage)
-const internalTotal = ref(props.totalPages)
+const internalTotal = computed(() => props.totalPages)
 const zoomMode = ref(false)
 
 function pageUrl(index: number): string {
@@ -45,7 +45,7 @@ function toggleZoomMode() {
   zoomMode.value = !zoomMode.value
 }
 
-const isScrollMode = computed(() => props.mode === 'scroll')
+
 </script>
 
 <template>
