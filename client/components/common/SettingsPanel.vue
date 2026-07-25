@@ -19,55 +19,57 @@ const openAsOptions: { value: ViewerOpenAs; label: string }[] = [
 </script>
 
 <template>
-  <Transition name="panel-slide">
+  <Transition name="overlay-fade">
     <div v-if="visible" class="settings-overlay" @click.self="emit('close')">
-      <div class="settings-panel">
-        <div class="panel-header">
-          <span class="panel-title">⚙️ 设置</span>
-          <button class="close-btn" @click="emit('close')">✕</button>
+      <Transition name="panel-slide">
+        <div class="settings-panel">
+          <div class="panel-header">
+            <span class="panel-title">⚙️ 设置</span>
+            <button class="close-btn" @click="emit('close')">✕</button>
+          </div>
+
+          <div class="panel-body">
+            <section class="setting-group">
+              <h3 class="group-title">阅读模式</h3>
+
+              <label class="setting-label">大图阅读模式</label>
+              <div class="option-row">
+                <button
+                  v-for="opt in modeOptions"
+                  :key="opt.value"
+                  class="option-btn"
+                  :class="{ active: settings.viewerMode === opt.value }"
+                  @click="updateSetting('viewerMode', opt.value)"
+                >{{ opt.label }}</button>
+              </div>
+
+              <label class="setting-label">打开方式</label>
+              <div class="option-row">
+                <button
+                  v-for="opt in openAsOptions"
+                  :key="opt.value"
+                  class="option-btn"
+                  :class="{ active: settings.viewerOpenAs === opt.value }"
+                  @click="updateSetting('viewerOpenAs', opt.value)"
+                >{{ opt.label }}</button>
+              </div>
+            </section>
+
+            <section class="setting-group">
+              <h3 class="group-title">预加载</h3>
+              <label class="setting-label">预加载页数 (0-10)</label>
+              <input
+                type="number"
+                class="number-input"
+                :value="settings.preloadPages"
+                min="0"
+                max="10"
+                @input="updateSetting('preloadPages', Math.min(10, Math.max(0, Number(($event.target as HTMLInputElement).value) || 0)))"
+              />
+            </section>
+          </div>
         </div>
-
-        <div class="panel-body">
-          <section class="setting-group">
-            <h3 class="group-title">阅读模式</h3>
-
-            <label class="setting-label">大图阅读模式</label>
-            <div class="option-row">
-              <button
-                v-for="opt in modeOptions"
-                :key="opt.value"
-                class="option-btn"
-                :class="{ active: settings.viewerMode === opt.value }"
-                @click="updateSetting('viewerMode', opt.value)"
-              >{{ opt.label }}</button>
-            </div>
-
-            <label class="setting-label">打开方式</label>
-            <div class="option-row">
-              <button
-                v-for="opt in openAsOptions"
-                :key="opt.value"
-                class="option-btn"
-                :class="{ active: settings.viewerOpenAs === opt.value }"
-                @click="updateSetting('viewerOpenAs', opt.value)"
-              >{{ opt.label }}</button>
-            </div>
-          </section>
-
-          <section class="setting-group">
-            <h3 class="group-title">预加载</h3>
-            <label class="setting-label">预加载页数 (0-10)</label>
-            <input
-              type="number"
-              class="number-input"
-              :value="settings.preloadPages"
-              min="0"
-              max="10"
-              @input="updateSetting('preloadPages', Math.min(10, Math.max(0, Number(($event.target as HTMLInputElement).value) || 0)))"
-            />
-          </section>
-        </div>
-      </div>
+      </Transition>
     </div>
   </Transition>
 </template>
@@ -168,6 +170,14 @@ const openAsOptions: { value: ViewerOpenAs; label: string }[] = [
   border: 2px solid var(--border, #ccc);
   font-size: 0.9rem;
   text-align: center;
+}
+
+.overlay-fade-enter-active, .overlay-fade-leave-active {
+  transition: opacity 0.15s;
+}
+
+.overlay-fade-enter-from, .overlay-fade-leave-to {
+  opacity: 0;
 }
 
 .panel-slide-enter-active, .panel-slide-leave-active {
