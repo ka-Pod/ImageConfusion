@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router'
 import ComicPage from '../components/reader/ComicPage.vue'
 import PageNav from '../components/reader/PageNav.vue'
 import { useKeyboard } from '../composables/useKeyboard'
-import SettingsPanel from '../components/common/SettingsPanel.vue'
 import FullscreenDialog from '../components/common/FullscreenDialog.vue'
 import ViewerContent from '../components/viewer/ViewerContent.vue'
 import { useSettings } from '../composables/useSettings'
@@ -16,7 +15,6 @@ const currentPage = ref(0)
 const totalPages = ref(parseInt((route.query.total as string) || '0', 10))
 const pageSrc = ref('')
 const loading = ref(true)
-const showSettings = ref(false)
 const showViewerDialog = ref(false)
 const viewerStartPage = ref(0)
 
@@ -99,7 +97,6 @@ onUnmounted(() => {
       </button>
       <span class="reader-title">漫画阅读</span>
       <div class="reader-header-right">
-        <button class="gear-btn" @click="showSettings = true" title="设置">⚙️</button>
         <button class="btn btn-secondary" @click="closeReader">
           关闭 ✕
         </button>
@@ -134,8 +131,6 @@ onUnmounted(() => {
       @prev="prevPage"
       @next="nextPage"
     />
-
-    <SettingsPanel :visible="showSettings" @close="showSettings = false" />
 
     <FullscreenDialog :visible="showViewerDialog" @close="showViewerDialog = false">
       <ViewerContent
@@ -201,16 +196,5 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.gear-btn {
-  background: none;
-  border: 2px solid var(--border);
-  font-size: 1.1rem;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.gear-btn:hover {
-  background: var(--muted);
 }
 </style>
