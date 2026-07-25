@@ -205,8 +205,16 @@ onMounted(() => {
   padding: 4px 12px;
   cursor: pointer;
   margin-left: auto;
+  box-shadow: var(--shadow);
+  transition: background 0.12s, box-shadow 0.12s, transform 0.12s, color 0.12s;
 }
 .gear-btn:hover {
-  background: var(--muted);
+  background: var(--accent);
+  color: #fff;
+  box-shadow: none;
+}
+.gear-btn:active {
+  box-shadow: none;
+  transform: translate(4px, 4px);
 }
 </style>
