@@ -17,9 +17,37 @@ const emit = defineEmits<{
 
 const scrollContainer = ref<HTMLElement | null>(null)
 
-// useZoomPan for width-based zoom
-const { zoomLevel, zoomStyle, handleWheel: zoomWheel, handleDblClick, resetZoom } =
-  useZoomPan({ zoomMode: 'width' })
+// useZoomPan for transform-based zoom
+const { zoomLevel, handleWheel: zoomWheel, handleDblClick, resetZoom,
+        handleTouchStart, handleTouchMove, handleTouchEnd } =
+  useZoomPan({ zoomTarget: scrollContainer, zoomMode: 'transform' })
+
+// Cache for page positions (avoids querySelectorAll per scroll frame)
+let pagePositions: { top: number; height: number; index: number }[] = []
+let positionsDirty = true
+
+function updatePagePositions() {
+  if (!scrollContainer.value) return
+  const pages = scrollContainer.value.querySelectorAll('[data-page-index]')
+  pagePositions = Array.from(pages).map(el => ({
+    index: parseInt(el.getAttribute('data-page-index') || '0', 10),
+    top: (el as HTMLElement).offsetTop,
+    height: (el as HTMLElement).offsetHeight,
+  }))
+  positionsDirty = false
+}
+
+function pageStyles(i: number) {
+  const isSingle = props.scrollDisplayMode === 'single'
+  const marginBottom = isSingle && i < props.totalPages ? '-80px' : props.scrollGap + 'px'
+  return {
+    marginBottom,
+    ...(props.zoomMode ? {
+      transform: `scale(${zoomLevel.value})`,
+      transformOrigin: '50% 50%',
+    } : {}),
+  }
+}
 
 // Refs to all <img> elements for memory management
 const imgRefs = ref<(HTMLImageElement | null)[]>([])
@@ -99,21 +127,19 @@ function onScrollThrottled() {
   cancelAnimationFrame(scrollRafId)
   scrollRafId = requestAnimationFrame(() => {
     if (!scrollContainer.value) return
+    if (positionsDirty) updatePagePositions()
     const container = scrollContainer.value
     const scrollCenter = container.scrollTop + container.clientHeight / 2
-    const pages = container.querySelectorAll('[data-page-index]')
     let closestIdx = 0
     let closestDist = Infinity
-    pages.forEach(el => {
-      const idx = parseInt(el.getAttribute('data-page-index') || '', 10)
-      if (isNaN(idx)) return
-      const elCenter = (el as HTMLElement).offsetTop + (el as HTMLElement).offsetHeight / 2
+    for (const p of pagePositions) {
+      const elCenter = p.top + p.height / 2
       const dist = Math.abs(elCenter - scrollCenter)
       if (dist < closestDist) {
         closestDist = dist
-        closestIdx = idx
+        closestIdx = p.index
       }
-    })
+    }
     emit('update:currentPage', closestIdx)
 
     if (Math.abs(closestIdx - lastReconciledCenter) > 1) {
@@ -148,8 +174,14 @@ watch(() => props.zoomMode, () => {
   resetZoom()
 })
 
+watch(() => props.scrollDisplayMode, () => {
+  resetZoom()
+  if (scrollContainer.value) scrollContainer.value.scrollTop = 0
+})
+
 // Watch totalPages for changes (dynamic growth)
 watch(() => props.totalPages, async () => {
+  positionsDirty = true
   await nextTick()
   setupObserver()
   // Rebuild imgRefs array
@@ -167,6 +199,7 @@ onMounted(async () => {
   setupObserver()
   setupMutationObserver()
   reconcileImages(0)
+  updatePagePositions()
 })
 
 onUnmounted(() => {
@@ -183,6 +216,7 @@ function setImgRef(el: HTMLImageElement | null, index: number) {
     if (!el.hasAttribute('data-ratio-set')) {
       el.addEventListener('load', () => {
         el.style.aspectRatio = `${el.naturalWidth} / ${el.naturalHeight}`
+        positionsDirty = true
       }, { once: true })
       el.setAttribute('data-ratio-set', '')
     }
@@ -194,23 +228,30 @@ function setImgRef(el: HTMLImageElement | null, index: number) {
   <div
     ref="scrollContainer"
     class="scroll-container"
+    :class="{ 'scroll-container--single': scrollDisplayMode === 'single' }"
     :style="{ paddingTop: '52px', boxSizing: 'border-box' }"
     @wheel="handleWheel"
     @dblclick="handleDblClick"
+    @touchstart="handleTouchStart"
+    @touchmove="handleTouchMove"
+    @touchend="handleTouchEnd"
   >
     <div
       v-for="i in totalPages"
       :key="i"
       :data-page-index="i - 1"
       class="scroll-page"
-      :style="{ marginBottom: scrollGap + 'px' }"
+      :class="{
+        'scroll-page--single': scrollDisplayMode === 'single',
+        'scroll-page--zoomed': zoomMode
+      }"
+      :style="pageStyles(i)"
     >
       <img
         :ref="(el: any) => setImgRef(el as HTMLImageElement | null, i - 1)"
         :src="pageUrl(i - 1)"
         :alt="`Page ${i}`"
         class="scroll-image"
-        :style="zoomStyle"
         loading="lazy"
         draggable="false"
       />
@@ -227,6 +268,10 @@ function setImgRef(el: HTMLImageElement | null, index: number) {
   align-items: center;
 }
 
+.scroll-container--single {
+  scroll-snap-type: y proximity;
+}
+
 .scroll-page {
   width: 100%;
   max-width: 900px;
@@ -234,6 +279,15 @@ function setImgRef(el: HTMLImageElement | null, index: number) {
   contain: layout style paint;
   content-visibility: auto;
   contain-intrinsic-size: auto 1000px;
+}
+
+.scroll-page--single {
+  height: calc(100vh - 52px);
+  scroll-snap-align: start;
+}
+
+.scroll-page--single:last-child {
+  margin-bottom: 0;
 }
 
 .scroll-image {
