@@ -89,6 +89,20 @@ const openAsOptions: { value: ViewerOpenAs; label: string }[] = [
                 max="80"
                 @input="updateSetting('scrollGap', Math.min(80, Math.max(0, Number(($event.target as HTMLInputElement).value) || 0)))"
               />
+
+              <label class="setting-label">显示模式</label>
+              <div class="option-row">
+                <button
+                  class="option-btn"
+                  :class="{ active: settings.scrollDisplayMode === 'multi' }"
+                  @click="updateSetting('scrollDisplayMode', 'multi')"
+                >多页</button>
+                <button
+                  class="option-btn"
+                  :class="{ active: settings.scrollDisplayMode === 'single' }"
+                  @click="updateSetting('scrollDisplayMode', 'single')"
+                >单页</button>
+              </div>
             </section>
           </div>
         </div>
