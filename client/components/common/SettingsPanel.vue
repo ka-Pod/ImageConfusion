@@ -55,6 +55,16 @@ const openAsOptions: { value: ViewerOpenAs; label: string }[] = [
               </div>
             </section>
 
+            <details class="help-section">
+              <summary class="help-summary">❓ 长条滚动模式操作说明</summary>
+              <div class="help-content">
+                <p><strong>默认状态：</strong>滚轮上下滚动页面，Ctrl+滚轮缩放</p>
+                <p><strong>缩放模式：</strong>点击顶部工具栏「滚动中/缩放中」切换，切换后滚轮直接缩放</p>
+                <p><strong>拖拽：</strong>默认模式拖拽滚动页面，缩放模式拖拽平移图片</p>
+                <p><strong>双击：</strong>重置缩放为 1×</p>
+              </div>
+            </details>
+
             <section class="setting-group">
               <h3 class="group-title">预加载</h3>
               <label class="setting-label">预加载页数 (0-10)</label>
@@ -65,6 +75,19 @@ const openAsOptions: { value: ViewerOpenAs; label: string }[] = [
                 min="0"
                 max="10"
                 @input="updateSetting('preloadPages', Math.min(10, Math.max(0, Number(($event.target as HTMLInputElement).value) || 0)))"
+              />
+            </section>
+
+            <section class="setting-group">
+              <h3 class="group-title">滚动</h3>
+              <label class="setting-label">页面间距 (px)</label>
+              <input
+                type="number"
+                class="number-input"
+                :value="(settings as any).scrollGap ?? 16"
+                min="0"
+                max="80"
+                @input="updateSetting('scrollGap', Math.min(80, Math.max(0, Number(($event.target as HTMLInputElement).value) || 0)))"
               />
             </section>
           </div>
@@ -172,6 +195,26 @@ const openAsOptions: { value: ViewerOpenAs; label: string }[] = [
   text-align: center;
 }
 
+.help-section {
+  margin-top: 1rem;
+  border: 2px solid var(--border, #1B1B2F);
+  padding: 0.5rem 0.75rem;
+}
+.help-summary {
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  user-select: none;
+}
+.help-content {
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+.help-content p {
+  margin-bottom: 0.25rem;
+}
+
 .overlay-fade-enter-active, .overlay-fade-leave-active {
   transition: opacity 0.15s;
 }
@@ -181,7 +224,7 @@ const openAsOptions: { value: ViewerOpenAs; label: string }[] = [
 }
 
 .panel-slide-enter-active, .panel-slide-leave-active {
-  transition: transform 0.2s;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .panel-slide-enter-from, .panel-slide-leave-to {
