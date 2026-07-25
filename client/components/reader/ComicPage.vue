@@ -25,19 +25,21 @@ const emit = defineEmits<{ click: [] }>()
   align-items: center;
   justify-content: center;
   position: relative;
-  min-height: 100%;
+  width: 100%;
+  height: 100%;
 }
 
 .reader-item img {
-  max-width: min(95vw, 900px);
-  max-height: 85vh;
+  max-width: 100%;
+  max-height: 100%;
   object-fit: contain;
 }
 
 .page-counter {
-  position: absolute;
+  position: fixed;
   bottom: 12px;
   right: 12px;
+  z-index: 1;
   background: rgba(74, 111, 165, 0.9);
   color: #fff;
   padding: 4px 12px;
