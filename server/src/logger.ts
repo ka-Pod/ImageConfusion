@@ -1,7 +1,8 @@
 import { appendFile, mkdir } from 'node:fs/promises'
 import { appendFileSync, existsSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { LOGS_DIR, PROJECT_ROOT } from './config'
 
 type LogLevel = 'INFO' | 'WARN' | 'ERROR'
 
@@ -22,7 +23,7 @@ function logFilePath(): string {
 }
 
 async function ensureLogDir(): Promise<string> {
-  const paths = [join(process.cwd(), 'logs'), join(tmpdir(), 'logs')]
+  const paths = [LOGS_DIR(), join(tmpdir(), 'logs')]
   for (const dir of paths) {
     if (!existsSync(dir)) {
       try {
@@ -38,11 +39,11 @@ async function ensureLogDir(): Promise<string> {
 }
 
 function logDir(): string {
-  const paths = [join(process.cwd(), 'logs'), join(tmpdir(), 'logs')]
+  const paths = [LOGS_DIR(), join(tmpdir(), 'logs')]
   for (const dir of paths) {
     if (existsSync(dir)) return dir
   }
-  return join(process.cwd(), 'logs')
+  return LOGS_DIR()
 }
 
 export async function log(level: LogLevel, message: string): Promise<void> {
@@ -71,3 +72,4 @@ export function logSync(level: LogLevel, message: string): void {
     // silently ignore log write errors
   }
 }
+

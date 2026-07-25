@@ -41,7 +41,6 @@ const items = computed(() =>
 )
 
 let pswp: PhotoSwipe | null = null
-let intentionalClose = false
 
 async function loadImageDimensions() {
   await Promise.all(
@@ -92,11 +91,6 @@ function initPhotoSwipe() {
   })
 
   pswp.init()
-
-  const origClose = pswp.close.bind(pswp)
-  pswp.close = () => {
-    if (intentionalClose) origClose()
-  }
 }
 
 // ── Double mode (two-page spread) ──
@@ -201,7 +195,6 @@ function setupScrollObserver() {
 function onKeyDown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     e.stopPropagation()
-    intentionalClose = true
     if (pswp) pswp.close()
     else emit('close')
     return
@@ -218,7 +211,6 @@ function onKeyDown(e: KeyboardEvent) {
 }
 
 function closeViewer() {
-  intentionalClose = true
   if (pswp) pswp.close()
   else emit('close')
 }

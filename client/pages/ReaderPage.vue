@@ -5,6 +5,8 @@ import ComicPage from '../components/reader/ComicPage.vue'
 import PageNav from '../components/reader/PageNav.vue'
 import { useKeyboard } from '../composables/useKeyboard'
 import SettingsPanel from '../components/common/SettingsPanel.vue'
+import FullscreenDialog from '../components/common/FullscreenDialog.vue'
+import ViewerContent from '../components/viewer/ViewerContent.vue'
 import { useSettings } from '../composables/useSettings'
 
 const route = useRoute()
@@ -15,6 +17,8 @@ const totalPages = ref(parseInt((route.query.total as string) || '0', 10))
 const pageSrc = ref('')
 const loading = ref(true)
 const showSettings = ref(false)
+const showViewerDialog = ref(false)
+const viewerStartPage = ref(0)
 
 const { settings } = useSettings()
 
@@ -58,11 +62,16 @@ function closeReader() {
 }
 
 function openViewer(index: number) {
-  window.open(
-    `/viewer/${comicId}?page=${index}&total=${totalPages.value}&mode=${settings.viewerMode}`,
-    'image-viewer-popup',
-    'width=1200,height=800'
-  )
+  if (settings.viewerOpenAs === 'dialog') {
+    viewerStartPage.value = index
+    showViewerDialog.value = true
+  } else {
+    window.open(
+      `/viewer/${comicId}?page=${index}&total=${totalPages.value}&mode=${settings.viewerMode}`,
+      'image-viewer-popup',
+      'width=1200,height=800'
+    )
+  }
 }
 
 useKeyboard(
@@ -127,6 +136,16 @@ onUnmounted(() => {
     />
 
     <SettingsPanel :visible="showSettings" @close="showSettings = false" />
+
+    <FullscreenDialog :visible="showViewerDialog" @close="showViewerDialog = false">
+      <ViewerContent
+        :comic-id="comicId"
+        :start-page="viewerStartPage"
+        :total-pages="totalPages"
+        :mode="settings.viewerMode"
+        @close="showViewerDialog = false"
+      />
+    </FullscreenDialog>
 
   </div>
 </template>

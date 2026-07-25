@@ -5,12 +5,10 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true,
-    "exactOptionalPropertyTypes": false,
-    "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src"]
+  "references": [
+    { "path": "server" },
+    { "path": "client" }
+  ]
 }

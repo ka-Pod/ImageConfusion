@@ -2,6 +2,21 @@
 
 All notable changes to ImageConfusion will be documented in this file.
 
+## [v2.2.1] - 2026-07-25
+
+### Changed
+
+- **包管理器切换**：从 Bun workspaces 切换为 pnpm workspaces，新增 `pnpm-workspace.yaml`，移除根 `package.json` 的 `workspaces` 字段
+- 服务器 `test` 脚本路径更新，指向 `server/` 子包
+
+### Removed
+
+- **`@aws-sdk/client-s3`**：从 `server/package.json` 移除，该项目未被任何代码引用（~15MB 死重）
+- **`detect-libc`**：从根和 `server/package.json` 移除（sharp 的传递依赖，不直接使用）
+- **`concurrently`**：从根 `devDependencies` 移除（使用 `bun run --parallel` 替代）
+- **残留文件**：删除旧的 `pnpm-lock.yaml`（根 + server）、`server/pnpm-workspace.yaml`、`bun.lock`
+- **`declare module 'three' {}`**：从 `client/env.d.ts` 移除（项目未使用 Three.js）
+
 ## [v2.2.0] - 2026-07-11
 
 ### Added

@@ -1,18 +1,16 @@
 import { mkdir, readdir, readFile, writeFile, rm, rename } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import unzipper from 'unzipper'
 import { decryptPixels } from '../confuse'
 import { extractZipAll, extractZipEntry } from '../batch'
 
+import { STORAGE_DIR, TMP_DIR } from '../config'
+
 const PAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'] as const
 const PAGE_NAME_RE = /^page_\d+\.(png|jpe?g|webp)$/i
-
-function getStorageDir(): string {
-  return process.env.IMAGE_CONFUSION_STORAGE_DIR || join(process.cwd(), 'storage')
-}
 
 export type ComicMeta = {
   name: string
@@ -29,7 +27,7 @@ export type ComicEntry = ComicMeta & {
 }
 
 async function ensureStorageDir(): Promise<void> {
-  const dir = getStorageDir()
+  const dir = STORAGE_DIR()
   if (!existsSync(dir)) {
     await mkdir(dir, { recursive: true })
   }
@@ -42,7 +40,7 @@ export async function saveComic(zipBuffer: Buffer, meta: ComicMeta): Promise<str
 
   await ensureStorageDir()
   const id = randomUUID()
-  const dir = join(getStorageDir(), id)
+  const dir = join(STORAGE_DIR(), id)
   await mkdir(dir, { recursive: true })
 
   const tmpPath = join(dir, 'encrypted.zip.tmp')
@@ -85,10 +83,10 @@ async function readZipPage(zipPath: string, pageIndex: number): Promise<Buffer |
 }
 
 export async function deleteComic(id: string): Promise<boolean> {
-  const dir = join(getStorageDir(), id)
+  const dir = join(STORAGE_DIR(), id)
   if (!existsSync(dir)) return false
   await rm(dir, { recursive: true, force: true })
-  const previewDir = join(process.cwd(), 'tmp', 'previews', id)
+  const previewDir = resolve(TMP_DIR(), 'previews', id)
   if (existsSync(previewDir)) {
     await rm(previewDir, { recursive: true, force: true })
   }
@@ -108,7 +106,7 @@ async function countPages(zipPath: string): Promise<number> {
 
 export async function listComics(): Promise<ComicEntry[]> {
   await ensureStorageDir()
-  const storageDir = getStorageDir()
+  const storageDir = STORAGE_DIR()
   const entries = await readdir(storageDir)
   const comics: ComicEntry[] = []
 
@@ -139,7 +137,7 @@ export async function listComics(): Promise<ComicEntry[]> {
 }
 
 export async function getComic(id: string): Promise<ComicEntry | null> {
-  const dir = join(getStorageDir(), id)
+  const dir = join(STORAGE_DIR(), id)
   const zipPath = join(dir, 'encrypted.zip')
   const coverPath = join(dir, 'cover.jpg')
   if (!existsSync(zipPath)) return null
@@ -161,14 +159,14 @@ export async function getComic(id: string): Promise<ComicEntry | null> {
 }
 
 export async function decryptComic(id: string): Promise<{ sessionId: string; totalPages: number } | null> {
-  const zipPath = join(getStorageDir(), id, 'encrypted.zip')
+  const zipPath = join(STORAGE_DIR(), id, 'encrypted.zip')
   if (!existsSync(zipPath)) return null
 
   try {
     const files = await extractZipAll(await readFile(zipPath))
     const imageFiles = files.filter(f => PAGE_NAME_RE.test(f.name))
     const sessionId = randomUUID()
-    const tmpDir = join(process.cwd(), 'tmp', `gallery-${sessionId}`)
+    const tmpDir = resolve(TMP_DIR(), `gallery-${sessionId}`)
     await mkdir(tmpDir, { recursive: true })
 
     for (let i = 0; i < imageFiles.length; i++) {
@@ -191,28 +189,28 @@ export async function decryptComic(id: string): Promise<{ sessionId: string; tot
 }
 
 export function getDecryptedPage(sessionId: string, page: number): string {
-  return join(process.cwd(), 'tmp', `gallery-${sessionId}`, `page_${String(page + 1).padStart(3, '0')}.jpg`)
+  return resolve(TMP_DIR(), `gallery-${sessionId}`, `page_${String(page + 1).padStart(3, '0')}.jpg`)
 }
 
 export async function cleanupDecryptSession(sessionId: string): Promise<void> {
-  const dir = join(process.cwd(), 'tmp', `gallery-${sessionId}`)
+  const dir = resolve(TMP_DIR(), `gallery-${sessionId}`)
   if (existsSync(dir)) {
     await rm(dir, { recursive: true, force: true })
   }
 }
 
 export async function getComicTotalPages(id: string): Promise<number> {
-  const zipPath = join(getStorageDir(), id, 'encrypted.zip')
+  const zipPath = join(STORAGE_DIR(), id, 'encrypted.zip')
   if (!existsSync(zipPath)) return 0
   return countPages(zipPath)
 }
 
 export async function getOrCreatePage(id: string, page: number): Promise<Buffer | null> {
-  const zipPath = join(getStorageDir(), id, 'encrypted.zip')
+  const zipPath = join(STORAGE_DIR(), id, 'encrypted.zip')
   if (!existsSync(zipPath)) return null
 
   try {
-    const previewDir = join(process.cwd(), 'tmp', 'previews', id)
+    const previewDir = resolve(TMP_DIR(), 'previews', id)
     const cachedPath = join(previewDir, `${pageBaseName(page)}.jpg`)
     if (existsSync(cachedPath)) {
       return await readFile(cachedPath)
@@ -239,8 +237,9 @@ export async function getOrCreatePage(id: string, page: number): Promise<Buffer 
 export async function prefetchPages(id: string, current: number, total: number): Promise<void> {
   const targets = [current - 1, current + 1].filter(i => i >= 0 && i < total)
   for (const target of targets) {
-    const cachedPath = join(process.cwd(), 'tmp', 'previews', id, `${pageBaseName(target)}.jpg`)
+    const cachedPath = resolve(TMP_DIR(), 'previews', id, `${pageBaseName(target)}.jpg`)
     if (existsSync(cachedPath)) continue
     await getOrCreatePage(id, target)
   }
 }
+

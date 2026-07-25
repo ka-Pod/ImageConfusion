@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 
 const TEST_STORAGE = join(process.cwd(), `storage-test-${randomUUID()}`)
+process.env.IMAGE_CONFUSION_STORAGE_DIR = TEST_STORAGE
 
 async function createEncryptedTestZip(pages: number): Promise<Buffer> {
   const { createZipFile, processImageBuffer } = await import('../batch')

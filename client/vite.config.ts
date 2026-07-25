@@ -4,10 +4,10 @@ import { resolve } from 'node:path'
 
 export default defineConfig({
   plugins: [vue()],
-  root: resolve(__dirname, 'src/client'),
+  root: resolve(__dirname, '.'),
   base: '/',
   build: {
-    outDir: resolve(__dirname, 'public'),
+    outDir: resolve(__dirname, '../public'),
     emptyOutDir: true,
   },
   server: {

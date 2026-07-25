@@ -1,38 +1,14 @@
 {
   "name": "image-confusion",
-  "version": "1.0.2",
+  "version": "2.2.1",
   "private": true,
   "scripts": {
-    "dev": "concurrently \"bun run dev:server\" \"bun run dev:client\"",
-    "dev:server": "bun run --hot src/index.ts",
-    "dev:client": "bunx vite",
-    "start": "bun run src/index.ts",
-    "build": "bunx vite build",
-    "test": "bun test",
-    "lint": "bunx vue-tsc --noEmit",
-    "desktop": "bun run scripts/desktop-dev.ts",
-    "desktop:start": "electrobun dev --watch",
-    "desktop:build": "electrobun build --env=stable"
-  },
-  "dependencies": {
-    "archiver": "^8.0.0",
-    "electrobun": "^1.18.1",
-    "hono": "^4.7.0",
-    "photoswipe": "^5.4.4",
-    "sharp": "^0.33.5",
-    "unzipper": "^0.12.5",
-    "vue": "^3.5.39",
-    "vue-router": "^4.6.4"
-  },
-  "devDependencies": {
-    "@types/archiver": "^8.0.0",
-    "@types/bun": "latest",
-    "@types/unzipper": "^0.10.11",
-    "@vitejs/plugin-vue": "^6.0.7",
-    "concurrently": "^10.0.3",
-    "happy-dom": "^20.11.0",
-    "typescript": "^5.7.0",
-    "vite": "^8.1.4",
-    "vue-tsc": "^3.3.7"
+    "dev": "bun run --parallel dev:server dev:client",
+    "dev:server": "bun run --hot server/src/index.ts",
+    "dev:client": "cd client && bun run dev",
+    "start": "bun run server/src/index.ts",
+    "build": "bun --cwd client run build",
+    "test": "bun --cwd server run test",
+    "lint": "bun --cwd client run lint"
   }
 }

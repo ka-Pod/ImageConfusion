@@ -6,6 +6,5 @@ storage/
 storage-repro-*/
 public/
 vercel.json
-# Electrobun build output
-artifacts/
 build/
+.env
