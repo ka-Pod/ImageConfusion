@@ -444,7 +444,7 @@ onUnmounted(() => {
 }
 
 .toolbar-btn:hover {
-  background: var(--accent, #4a6fa5);
+  background: var(--accent, #2D6A4F);
   color: var(--bg, #fafafa);
 }
 </style>
