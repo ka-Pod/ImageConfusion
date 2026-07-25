@@ -290,20 +290,12 @@ function setImgRef(el: HTMLImageElement | null, index: number) {
   margin-bottom: 0;
 }
 
-.scroll-page--single .scroll-image {
-  aspect-ratio: auto;
-  max-height: calc(100vh - 52px);
-  width: auto;
-  max-width: 100%;
-  object-fit: contain;
-}
-
 .scroll-image {
-  width: 100%;
+  max-width: 100%;
+  max-height: calc(100vh - 52px);
   display: block;
-  aspect-ratio: 3 / 4;
+  object-fit: contain;
   user-select: none;
   -webkit-user-drag: none;
-  transition: width 0.1s ease-out, max-width 0.1s ease-out;
 }
 </style>
