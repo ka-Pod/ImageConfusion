@@ -31,6 +31,9 @@ const spreads = computed(() => {
 const currentSpreadIndex = computed(() => Math.floor(props.currentPage / 2))
 const currentSpread = computed(() => spreads.value[currentSpreadIndex.value] ?? [])
 
+const isFirstPage = computed(() => props.currentPage <= 0)
+const isLastPage = computed(() => props.currentPage >= props.totalPages - 1)
+
 function onSpreadClick(e: MouseEvent) {
   if (!spreadRef.value) return
   const rect = spreadRef.value.getBoundingClientRect()
@@ -56,24 +59,37 @@ function onSpreadClick(e: MouseEvent) {
     @mouseleave="handleMouseUp"
     @click="onSpreadClick"
   >
-    <div
-      v-for="pageIdx in currentSpread"
-      :key="pageIdx"
-      class="double-page"
-    >
-      <img
-        :src="pageUrl(pageIdx)"
-        :style="zoomStyle"
-        class="double-image"
-        alt=""
-        draggable="false"
-      />
+    <div class="double-zoom-layer" :style="zoomStyle">
+      <div
+        v-for="pageIdx in currentSpread"
+        :key="pageIdx"
+        class="double-page"
+      >
+        <img
+          :src="pageUrl(pageIdx)"
+          class="double-image"
+          alt=""
+          draggable="false"
+        />
+      </div>
     </div>
+
+    <button
+      v-if="!isFirstPage"
+      class="nav-arrow nav-arrow--prev"
+      @click.stop="emit('prevPage')"
+    >◀</button>
+    <button
+      v-if="!isLastPage"
+      class="nav-arrow nav-arrow--next"
+      @click.stop="emit('nextPage')"
+    >▶</button>
   </div>
 </template>
 
 <style scoped>
 .double-wrapper {
+  position: relative;
   width: 100%;
   height: 100%;
   display: flex;
@@ -82,6 +98,15 @@ function onSpreadClick(e: MouseEvent) {
   gap: 4px;
   overflow: hidden;
   cursor: default;
+}
+
+.double-zoom-layer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
 }
 
 .double-page {
@@ -101,4 +126,29 @@ function onSpreadClick(e: MouseEvent) {
   -webkit-user-drag: none;
   transition: transform 0.1s ease-out;
 }
+
+.nav-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 48px;
+  height: 48px;
+  background: rgba(0,0,0,0.15);
+  border: none;
+  color: rgba(255,255,255,0.6);
+  font-size: 1.5rem;
+  cursor: pointer;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s, color 0.15s;
+  line-height: 1;
+}
+.nav-arrow:hover {
+  background: rgba(0,0,0,0.4);
+  color: #fff;
+}
+.nav-arrow--prev { left: 8px; }
+.nav-arrow--next { right: 8px; }
 </style>
