@@ -36,7 +36,7 @@ const emit = defineEmits<{ click: [] }>()
 }
 
 .page-counter {
-  position: fixed;
+  position: absolute;
   bottom: 12px;
   right: 12px;
   z-index: 1;

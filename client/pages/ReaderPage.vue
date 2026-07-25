@@ -174,6 +174,8 @@ onUnmounted(() => {
   justify-content: center;
   border: 2px solid var(--border);
   overflow: hidden;
+  min-height: 0;
+  position: relative;     /* anchor for page-counter */
 }
 
 .preview-scroll {
