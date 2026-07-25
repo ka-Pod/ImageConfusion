@@ -17,6 +17,46 @@ const emit = defineEmits<{ close: [] }>()
 const currentPage = ref(props.startPage)
 const scrollContainer = ref<HTMLElement | null>(null)
 const loadedImages = ref(new Set<number>())
+const photoSwipeLoading = ref(true)
+
+// ── Zoom state ──
+
+const zoomLevel = ref(1)
+const panOffset = ref({ x: 0, y: 0 })
+let isPanning = false
+let panStart = { x: 0, y: 0 }
+
+function handleWheel(e: WheelEvent) {
+  if (!e.ctrlKey) return
+  e.preventDefault()
+  const delta = e.deltaY < 0 ? 0.1 : -0.1
+  zoomLevel.value = Math.max(0.5, Math.min(5, zoomLevel.value + delta))
+}
+
+function handleMouseDown(e: MouseEvent) {
+  if (zoomLevel.value <= 1) return
+  isPanning = true
+  panStart = { x: e.clientX - panOffset.value.x, y: e.clientY - panOffset.value.y }
+  e.preventDefault()
+}
+
+function handleMouseMove(e: MouseEvent) {
+  if (!isPanning) return
+  panOffset.value = { x: e.clientX - panStart.x, y: e.clientY - panStart.y }
+}
+
+function handleMouseUp() {
+  isPanning = false
+}
+
+function resetZoom() {
+  zoomLevel.value = 1
+  panOffset.value = { x: 0, y: 0 }
+}
+
+function handleDblClick() {
+  resetZoom()
+}
 
 function loadRange(from: number, to: number) {
   const next = new Set(loadedImages.value)
@@ -84,6 +124,7 @@ function initPhotoSwipe() {
 
   pswp.on('change', () => {
     currentPage.value = pswp!.currIndex
+    photoSwipeLoading.value = false
   })
 
   pswp.on('close', () => {
@@ -144,48 +185,25 @@ function loadSpreadImages() {
 
 // ── Scroll mode (IntersectionObserver) ──
 
-let scrollObserver: IntersectionObserver | null = null
-let scrollRAF: number | null = null
-
-function onIntersect(entries: IntersectionObserverEntry[]) {
-  for (const entry of entries) {
-    if (entry.isIntersecting) {
-      const idx = parseInt(entry.target.getAttribute('data-page-index') || '', 10)
-      if (!isNaN(idx)) loadRange(idx - 2, idx + 2)
-    }
-  }
-}
-
-function onScrollModeScroll() {
-  if (scrollRAF) return
-  scrollRAF = requestAnimationFrame(() => {
-    scrollRAF = null
-    if (!scrollContainer.value) return
-    const container = scrollContainer.value
-    const center = container.scrollTop + container.clientHeight / 2
-    const pages = container.querySelectorAll('[data-page-index]')
-    let closestIdx = currentPage.value
-    let closestDist = Infinity
-    pages.forEach(el => {
-      const htmlEl = el as HTMLElement
-      const idx = parseInt(htmlEl.getAttribute('data-page-index') || '', 10)
-      const elCenter = htmlEl.offsetTop + htmlEl.offsetHeight / 2
-      const dist = Math.abs(elCenter - center)
-      if (dist < closestDist) {
-        closestDist = dist
-        closestIdx = idx
-      }
-    })
-    currentPage.value = closestIdx
-  })
-}
+let pageObserver: IntersectionObserver | null = null
 
 function setupScrollObserver() {
-  if (scrollObserver) scrollObserver.disconnect()
-  scrollObserver = new IntersectionObserver(onIntersect, { rootMargin: '300px' })
+  if (pageObserver) pageObserver.disconnect()
+  pageObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        const idx = parseInt(entry.target.getAttribute('data-page-index') || '', 10)
+        if (!isNaN(idx)) {
+          currentPage.value = idx
+          loadRange(idx - 5, idx + 5)
+        }
+      }
+    }
+  }, { rootMargin: '200px' })
+
   if (scrollContainer.value) {
     scrollContainer.value.querySelectorAll('[data-page-index]').forEach(el =>
-      scrollObserver!.observe(el)
+      pageObserver!.observe(el)
     )
   }
 }
@@ -239,17 +257,25 @@ onMounted(async () => {
   }
 
   document.addEventListener('keydown', onKeyDown, true)
+  document.addEventListener('wheel', handleWheel, { passive: false })
+  document.addEventListener('mousedown', handleMouseDown)
+  document.addEventListener('mousemove', handleMouseMove)
+  document.addEventListener('mouseup', handleMouseUp)
 })
 
 onUnmounted(() => {
   document.removeEventListener('keydown', onKeyDown, true)
+  document.removeEventListener('wheel', handleWheel)
+  document.removeEventListener('mousedown', handleMouseDown)
+  document.removeEventListener('mousemove', handleMouseMove)
+  document.removeEventListener('mouseup', handleMouseUp)
   if (pswp) {
     pswp.destroy()
     pswp = null
   }
-  if (scrollObserver) {
-    scrollObserver.disconnect()
-    scrollObserver = null
+  if (pageObserver) {
+    pageObserver.disconnect()
+    pageObserver = null
   }
 })
 </script>
@@ -257,26 +283,32 @@ onUnmounted(() => {
 <template>
   <div class="viewer-content" :class="`mode-${mode}`">
     <!-- Single mode: PhotoSwipe managed in script, template is backdrop -->
-    <div v-if="mode === 'single'" class="single-view" />
+    <div v-if="mode === 'single'" class="single-view">
+      <div v-if="photoSwipeLoading" class="pswp-loading">
+        <p>加载中...</p>
+      </div>
+    </div>
 
     <!-- Scroll mode: vertical continuous layout -->
     <div
       v-else-if="mode === 'scroll'"
       ref="scrollContainer"
       class="scroll-view"
-      @scroll="onScrollModeScroll"
     >
       <div
         v-for="i in totalPages"
         :key="i"
         :data-page-index="i - 1"
         class="scroll-page"
+        :style="{ display: (loadedImages.has(i - 1) || Math.abs(i - 1 - currentPage) <= 5) ? '' : 'none' }"
+        @dblclick="handleDblClick"
       >
         <img
           v-if="loadedImages.has(i - 1)"
           :src="pageUrl(i - 1)"
           :alt="`Page ${i}`"
           class="scroll-img"
+          :style="{ transform: `scale(${zoomLevel}) translate(${panOffset.x}px, ${panOffset.y}px)`, cursor: zoomLevel > 1 ? 'grab' : 'default' }"
         />
         <div v-else class="scroll-placeholder" />
       </div>
@@ -290,6 +322,7 @@ onUnmounted(() => {
         class="double-spread"
         :class="{ active: sIdx === Math.floor(currentPage / 2) }"
         @click="onDoubleClick"
+        @dblclick="handleDblClick"
       >
         <div
           v-for="pageIdx in spread"
@@ -301,6 +334,7 @@ onUnmounted(() => {
             :src="pageUrl(pageIdx)"
             :alt="`Page ${pageIdx + 1}`"
             class="double-img"
+            :style="{ transform: `scale(${zoomLevel}) translate(${panOffset.x}px, ${panOffset.y}px)`, cursor: zoomLevel > 1 ? 'grab' : 'default' }"
           />
           <div v-else class="page-placeholder" />
         </div>
@@ -323,8 +357,23 @@ onUnmounted(() => {
   z-index: 1;
 }
 
+.viewer-content.mode-single {
+  overflow: hidden;
+}
+
 .viewer-content.mode-scroll {
   background: var(--bg, #fafafa);
+}
+
+.pswp-loading {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 1.2rem;
+  z-index: 2;
 }
 
 /* ── Single mode ── */
@@ -344,12 +393,15 @@ onUnmounted(() => {
   align-items: center;
   padding-top: 60px;
   padding-bottom: 24px;
+  will-change: transform;
 }
 
 .scroll-page {
   width: 100%;
   max-width: 900px;
   margin: 0 auto;
+  contain: layout style paint;
+  content-visibility: auto;
 }
 
 .scroll-img {
