@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useZoomPan } from '../composables/useZoomPan'
 
 const props = defineProps<{
@@ -37,6 +37,9 @@ function handleClick(e: MouseEvent) {
     emit('nextPage')
   }
 }
+
+const isFirstPage = computed(() => props.currentPage <= 0)
+const isLastPage = computed(() => props.currentPage >= props.totalPages - 1)
 </script>
 
 <template>
@@ -55,6 +58,11 @@ function handleClick(e: MouseEvent) {
     @touchend="handleTouchEnd"
     @click="handleClick"
   >
+    <button
+      v-if="!isFirstPage"
+      class="nav-arrow nav-arrow--prev"
+      @click.stop="emit('prevPage')"
+    >◀</button>
     <img
       v-if="src"
       :src="src"
@@ -63,11 +71,17 @@ function handleClick(e: MouseEvent) {
       alt=""
       draggable="false"
     />
+    <button
+      v-if="!isLastPage"
+      class="nav-arrow nav-arrow--next"
+      @click.stop="emit('nextPage')"
+    >▶</button>
   </div>
 </template>
 
 <style scoped>
 .single-wrapper {
+  position: relative;
   width: 100%;
   height: 100%;
   display: flex;
@@ -86,4 +100,29 @@ function handleClick(e: MouseEvent) {
   -webkit-user-drag: none;
   transition: transform 0.1s ease-out;
 }
+
+.nav-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 48px;
+  height: 48px;
+  background: rgba(0,0,0,0.15);
+  border: none;
+  color: rgba(255,255,255,0.6);
+  font-size: 1.5rem;
+  cursor: pointer;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s, color 0.15s;
+  line-height: 1;
+}
+.nav-arrow:hover {
+  background: rgba(0,0,0,0.4);
+  color: #fff;
+}
+.nav-arrow--prev { left: 8px; }
+.nav-arrow--next { right: 8px; }
 </style>
