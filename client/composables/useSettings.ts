@@ -7,6 +7,7 @@ export type Settings = {
   viewerMode: ViewerMode
   viewerOpenAs: ViewerOpenAs
   preloadPages: number
+  scrollGap: number
 }
 
 const STORAGE_KEY = 'image-confusion-settings'
@@ -15,6 +16,7 @@ const defaults: Settings = {
   viewerMode: 'single',
   viewerOpenAs: 'popup',
   preloadPages: 2,
+  scrollGap: 16,
 }
 
 function loadSettings(): Settings {
