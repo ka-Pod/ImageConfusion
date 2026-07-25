@@ -276,18 +276,26 @@ function setImgRef(el: HTMLImageElement | null, index: number) {
   width: 100%;
   max-width: 900px;
   margin: 0 auto;
-  contain: layout style paint;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 1000px;
 }
 
 .scroll-page--single {
   height: calc(100vh - 52px);
   scroll-snap-align: start;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .scroll-page--single:last-child {
   margin-bottom: 0;
+}
+
+.scroll-page--single .scroll-image {
+  aspect-ratio: auto;
+  max-height: calc(100vh - 52px);
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
 }
 
 .scroll-image {
