@@ -28,25 +28,32 @@ function loadSettings(): Settings {
   }
 }
 
-function saveSettings(s: Settings): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(s))
+// Module-level singleton
+const state = reactive<Settings>(loadSettings())
+
+// Throttled persist — at most 1 write per 150ms
+let pendingSave: Settings | null = null
+let saveTimer: ReturnType<typeof setTimeout> | null = null
+
+function schedulePersist(s: Settings): void {
+  pendingSave = s
+  if (saveTimer) return
+  saveTimer = setTimeout(() => {
+    if (pendingSave) localStorage.setItem(STORAGE_KEY, JSON.stringify(pendingSave))
+    pendingSave = null
+    saveTimer = null
+  }, 150)
 }
 
-// Module-level reactive singleton shared across all consumers
-const state = reactive<Settings>({ ...defaults })
-
 export function useSettings() {
-  // Re-sync from localStorage on each call so latest persisted values are picked up
-  Object.assign(state, loadSettings())
-
   function updateSetting<K extends keyof Settings>(key: K, value: Settings[K]): void {
     state[key] = value
-    saveSettings({ ...state })
+    schedulePersist({ ...state })
   }
 
   function resetSettings(): void {
     Object.assign(state, defaults)
-    saveSettings({ ...state })
+    schedulePersist({ ...state })
   }
 
   return {
