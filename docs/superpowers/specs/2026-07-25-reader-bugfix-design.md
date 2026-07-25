@@ -6,6 +6,16 @@ Date: 2026-07-25
 
 Seven bugs found in the `feat/reader-settings-module` branch requiring fixes.
 
+## Global Change: Accent Color
+
+| Token | Old | New |
+|---|---|---|
+| `--accent` | `#4A6FA5` (blue) | `#2D6A4F` (green) |
+| `--accent-hover` | `#3D5E8C` | `#1B4332` |
+| `--accent-muted` | `#E4EAF2` | `#D8F3DC` |
+
+Update in `client/assets/styles/main.css` + all component scoped fallbacks.
+
 ---
 
 ## Bug 1: gear-btn style mismatch
