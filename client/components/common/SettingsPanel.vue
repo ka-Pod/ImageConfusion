@@ -58,7 +58,7 @@ const openAsOptions: { value: ViewerOpenAs; label: string }[] = [
             <details class="help-section">
               <summary class="help-summary">❓ 长条滚动模式操作说明</summary>
               <div class="help-content">
-                <p><strong>默认状态：</strong>滚轮上下滚动页面，Shift+滚轮缩放</p>
+                <p><strong>默认状态：</strong>滚轮上下滚动页面，Ctrl+滚轮缩放</p>
                 <p><strong>缩放模式：</strong>点击顶部工具栏「滚动中/缩放中」切换，切换后滚轮直接缩放</p>
                 <p><strong>拖拽：</strong>默认模式拖拽滚动页面，缩放模式拖拽平移图片</p>
                 <p><strong>双击：</strong>重置缩放为 1×</p>
@@ -78,7 +78,7 @@ const openAsOptions: { value: ViewerOpenAs; label: string }[] = [
               />
             </section>
 
-            <section class="setting-group" v-if="settings.viewerMode === 'scroll'">
+            <section class="setting-group">
               <h3 class="group-title">滚动</h3>
               <label class="setting-label">页面间距 (px)</label>
               <input

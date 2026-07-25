@@ -80,6 +80,7 @@ export function useZoomPan(opts?: {
   }
 
   function handleWheel(e: WheelEvent) {
+    if (!e.shiftKey) return
     e.preventDefault()
     if (zoomMode === 'transform') {
       if (!opts?.zoomTarget?.value) return

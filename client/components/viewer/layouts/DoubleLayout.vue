@@ -95,6 +95,7 @@ function onSpreadClick(e: MouseEvent) {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 4px;
   overflow: hidden;
   cursor: default;
 }
