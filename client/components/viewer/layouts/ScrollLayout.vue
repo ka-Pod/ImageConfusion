@@ -7,6 +7,7 @@ const props = defineProps<{
   totalPages: number
   currentPage: number
   scrollGap: number
+  scrollDisplayMode: 'single' | 'multi'
   zoomMode: boolean
 }>()
 

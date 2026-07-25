@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import type { ViewerMode } from '../../composables/useSettings'
 import ViewerToolbar from './ViewerToolbar.vue'
 import SingleLayout from './layouts/SingleLayout.vue'
@@ -45,6 +45,20 @@ function toggleZoomMode() {
   zoomMode.value = !zoomMode.value
 }
 
+// ── Keyboard ──
+function onKeyDown(e: KeyboardEvent) {
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+    e.preventDefault(); prevPage()
+  } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+    e.preventDefault(); nextPage()
+  } else if (e.key === 'Escape') {
+    e.preventDefault(); closeViewer()
+  }
+}
+
+onMounted(() => document.addEventListener('keydown', onKeyDown))
+onUnmounted(() => document.removeEventListener('keydown', onKeyDown))
+
 
 </script>
 
@@ -74,6 +88,7 @@ function toggleZoomMode() {
       :total-pages="internalTotal"
       :current-page="currentPage"
       :scroll-gap="settings.scrollGap"
+      :scroll-display-mode="settings.scrollDisplayMode"
       :zoom-mode="zoomMode"
       @update:current-page="currentPage = $event"
     />
