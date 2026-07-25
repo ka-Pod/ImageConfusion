@@ -3,7 +3,7 @@
   "version": "2.2.1",
   "private": true,
   "scripts": {
-    "dev": "bash scripts/dev.sh",
+    "dev": "bun run --parallel dev:server dev:client",
     "dev:server": "bun run --hot server/src/index.ts",
     "dev:client": "cd client && bun run dev",
     "start": "bun run server/src/index.ts",
