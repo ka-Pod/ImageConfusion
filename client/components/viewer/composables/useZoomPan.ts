@@ -65,30 +65,35 @@ export function useZoomPan(opts?: {
     const rect = target.getBoundingClientRect()
     viewportWidth = rect.width
     viewportHeight = rect.height
-    // Extract first child element's dimensions for pan clamping
-    const img = target.querySelector('img') || target.firstElementChild
-    if (img) {
-      const ir = img.getBoundingClientRect()
-      imageWidth = ir.width / zoomLevel.value  // unzoomed width
-      imageHeight = ir.height / zoomLevel.value // unzoomed height
+    const imgs = target.querySelectorAll('img')
+    if (imgs.length > 0) {
+      let totalWidth = 0
+      let totalHeight = 0
+      imgs.forEach(img => {
+        const ir = img.getBoundingClientRect()
+        totalWidth += ir.width
+        totalHeight = Math.max(totalHeight, ir.height)
+      })
+      imageWidth = totalWidth / zoomLevel.value
+      imageHeight = totalHeight / zoomLevel.value
     }
   }
 
   function handleWheel(e: WheelEvent) {
-    if (!opts?.zoomTarget?.value) return
+    if (!e.shiftKey) return
     e.preventDefault()
-    const target = opts.zoomTarget.value
-    const rect = target.getBoundingClientRect()
-
     if (zoomMode === 'transform') {
-      // Set transform-origin at cursor (only on zoom, not during drag)
+      if (!opts?.zoomTarget?.value) return
+      const target = opts.zoomTarget.value
+      const rect = target.getBoundingClientRect()
       const origin = calcTransformOrigin(e.clientX, e.clientY, rect)
       lastTransformOrigin.value = origin
     }
-
     zoomLevel.value = calcZoomLevel(zoomLevel.value, e.deltaY)
-    updateViewportMetrics(target)
-    clampPanOffset()
+    if (opts?.zoomTarget?.value) {
+      updateViewportMetrics(opts.zoomTarget.value)
+      clampPanOffset()
+    }
   }
 
   function handleDblClick() {
