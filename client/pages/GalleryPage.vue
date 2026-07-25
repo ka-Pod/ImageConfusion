@@ -106,10 +106,12 @@ onMounted(() => {
   <div class="gallery-page">
     <div class="page-header">
       <h2>漫画画廊</h2>
-      <button class="gear-btn" @click="showSettings = true" title="设置">⚙️</button>
-      <button class="btn btn-primary" @click="showNewModal = true">
-        + 新建漫画
-      </button>
+      <div class="header-actions">
+        <button class="gear-btn" @click="showSettings = true" title="设置">⚙️</button>
+        <button class="btn btn-primary" @click="showNewModal = true">
+          + 新建漫画
+        </button>
+      </div>
     </div>
 
     <div v-if="loading" class="loading">
@@ -179,6 +181,12 @@ onMounted(() => {
   font-weight: 800;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
 .comic-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
@@ -202,14 +210,14 @@ onMounted(() => {
   background: none;
   border: 2px solid var(--border);
   font-size: 1.2rem;
-  padding: 4px 12px;
+  padding: 0.7rem 1.2rem;
   cursor: pointer;
-  margin-left: auto;
   box-shadow: var(--shadow);
+  line-height: 1;
   transition: background 0.12s, box-shadow 0.12s, transform 0.12s, color 0.12s;
 }
 .gear-btn:hover {
-  background: var(--accent);
+  background: #2D6A4F;
   color: #fff;
   box-shadow: none;
 }

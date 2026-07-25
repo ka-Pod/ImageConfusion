@@ -159,9 +159,9 @@ const openAsOptions: { value: ViewerOpenAs; label: string }[] = [
 }
 
 .option-btn.active {
-  background: var(--accent, #2D6A4F);
+  background: var(--accent, #4A6FA5);
   color: #fff;
-  border-color: var(--accent, #2D6A4F);
+  border-color: var(--accent, #4A6FA5);
 }
 
 .number-input {
