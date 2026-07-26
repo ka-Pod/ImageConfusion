@@ -131,6 +131,7 @@ function reconcileImages(centerIdx: number) {
 let fromScroll = false
 let lastScrollTop = 0
 let fromScrollTimer: ReturnType<typeof setTimeout> | null = null
+let keyboardActive = false
 
 function onScrollThrottled() {
   cancelAnimationFrame(scrollRafId)
@@ -202,6 +203,19 @@ function handleWheel(e: WheelEvent) {
   if (e.shiftKey) {
     // mahIndex-style: Shift+wheel = CSS scale zoom
     e.preventDefault()
+
+    // 记录缩放前的当前页（Bug 1）
+    const beforeZoomIdx = (() => {
+      if (!scrollContainer.value) return -1
+      const scrollCenter = scrollContainer.value.scrollTop + scrollContainer.value.clientHeight / 2
+      let closest = 0, minDist = Infinity
+      for (const p of pagePositions) {
+        const d = Math.abs((p.top + p.height / 2) - scrollCenter)
+        if (d < minDist) { minDist = d; closest = p.index }
+      }
+      return closest
+    })()
+
     const delta = e.deltaY > 0 ? -0.1 : 0.1
     zoomLevel = Math.max(0.5, Math.min(3, zoomLevel + delta))
 
@@ -224,6 +238,9 @@ function handleWheel(e: WheelEvent) {
         } else {
           card.style.marginBottom = ''
         }
+      } else if (props.scrollDisplayMode !== 'single' && i < props.totalPages - 1) {
+        // Bug 3: restore scrollGap when zoom returns to 1x
+        card.style.marginBottom = props.scrollGap + 'px'
       } else {
         card.style.marginBottom = ''
       }
@@ -231,6 +248,9 @@ function handleWheel(e: WheelEvent) {
 
     updatePagePositions()
     isZoomed.value = zoomLevel !== 1
+
+    // Bug 1: zoom 后重新定位到缩放前的那一页
+    if (beforeZoomIdx >= 0) scrollToPage(beforeZoomIdx)
     return
   }
 
@@ -268,6 +288,10 @@ watch(() => props.scrollDisplayMode, () => {
 
 // External page changes (keyboard, programmatic) → scroll to page
 watch(() => props.currentPage, (newPage) => {
+  if (keyboardActive) {
+    keyboardActive = false
+    return
+  }
   if (fromScroll) {
     fromScroll = false
     return
@@ -333,16 +357,28 @@ onUnmounted(() => {
 })
 
 function onInternalKeyDown(e: KeyboardEvent) {
-  if (zoomLevel <= 1.5 || !scrollContainer.value) return
   const key = e.key
-  const isUpDown = key === 'ArrowUp' || key === 'ArrowDown' || key === 'ArrowLeft' || key === 'ArrowRight'
-  if (!isUpDown) return
+  const isArrow = key === 'ArrowUp' || key === 'ArrowDown' || key === 'ArrowLeft' || key === 'ArrowRight'
+  if (!isArrow) return
+  if (key === 'Escape') return
+
   e.preventDefault()
   e.stopImmediatePropagation()
-  isZoomed.value = true // 强制关掉 scroll-snap，微移才生效
-  const step = scrollContainer.value.clientHeight * 0.3
-  const delta = (key === 'ArrowDown' || key === 'ArrowRight') ? step : -step
-  scrollContainer.value.scrollBy({ top: delta, behavior: 'smooth' })
+
+  if (zoomLevel > 1.5 && scrollContainer.value) {
+    isZoomed.value = true
+    const step = scrollContainer.value.clientHeight * 0.3
+    const delta = (key === 'ArrowDown' || key === 'ArrowRight') ? step : -step
+    scrollContainer.value.scrollBy({ top: delta, behavior: 'smooth' })
+    return
+  }
+
+  keyboardActive = true
+  const forward = key === 'ArrowDown' || key === 'ArrowRight'
+  const target = Math.max(0, Math.min(props.currentPage + (forward ? 1 : -1), props.totalPages - 1))
+  scrollToPage(target)
+  emit('update:currentPage', target)
+  reconcileImages(target)
 }
 
 function setImgRef(el: HTMLImageElement | null, index: number) {
