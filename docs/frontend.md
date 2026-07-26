@@ -818,3 +818,39 @@ IMAGE CONFUSION · ENCRYPT / DECRYPT · SERVER SIDE
 - `scroll-snap` (Chrome 69+, Firefox 68+, Edge 79+)
 - `<a download>` 要求 `<a>` 在 DOM 树中（Firefox 限制）
 - `webkitdirectory` 仅 Chrome / Edge 支持
+
+## 测试规范
+
+### Runner 边界
+
+| Runner | 文件后缀 | 适用场景 | 命令 |
+|--------|---------|----------|------|
+| `bun:test` | `*.test.ts` | 无 DOM 的纯函数、composable、utility、服务端测试 | `bun test` |
+| `vitest` | `*.spec.ts` | Vue 组件测试（需要 `mount()` + DOM 环境） | `cd client && npx vitest run` |
+
+两个 runner 互不冲突，各自只扫描自己的文件后缀。
+
+### 组件测试（vitest + @vue/test-utils + happy-dom）
+
+**文件位置：** `*.spec.ts` 放在组件同级目录。
+
+**导入约定：**
+```typescript
+import { describe, it, expect } from 'vitest'
+import { mount } from '@vue/test-utils'
+```
+
+**测试模式：** mount → 传 props → 交互 → 断言 emit / DOM 渲染。
+
+**禁止：**
+- 访问组件内部状态（`fromScroll`、`zoomLevel` 等私有变量）——只测行为结果
+- Mock 项目自身的大逻辑——只 mock 浏览器 API（`IntersectionObserver`、`ResizeObserver`）
+
+### 可组合函数 / 工具测试（bun:test）
+
+**导入约定：**
+```typescript
+import { describe, it, expect } from 'bun:test'
+```
+
+**模式：** 纯函数测试，无需 DOM 环境。`mount()` 相关的测试不用 `bun:test`。
