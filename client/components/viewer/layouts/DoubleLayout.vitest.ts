@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
 import DoubleLayout from './DoubleLayout.vue'
 
@@ -44,7 +44,7 @@ describe('DoubleLayout', () => {
     expect(wrapper.find('.nav-arrow--next').exists()).toBe(false)
   })
 
-  it('emits prevPage/nextPage on click halves', async () => {
+  it('emits prevPage/nextPage on click halves', () => {
     const wrapper = createWrapper({ currentPage: 5 })
 
     const el = wrapper.find('.double-wrapper').element as HTMLElement
@@ -64,7 +64,7 @@ describe('DoubleLayout', () => {
     expect(wrapper.emitted('nextPage')).toBeTruthy()
   })
 
-  it('does not emit on drag (distance > 5px)', async () => {
+  it('does not emit on drag (distance > 5px)', () => {
     const wrapper = createWrapper({ currentPage: 5 })
 
     const el = wrapper.find('.double-wrapper').element as HTMLElement
@@ -76,12 +76,12 @@ describe('DoubleLayout', () => {
     // Mousedown at 100, then click at 200 — dx > 5, should not emit
     el.dispatchEvent(new MouseEvent('mousedown', { clientX: 100, clientY: 300 }))
     el.dispatchEvent(new MouseEvent('click', { clientX: 200, clientY: 300 }))
-    expect(wrapper.emitted('prevPage')).toBeFalsy()
+    expect(wrapper.emitted('prevPage')).toBeUndefined()
 
     // Also try vertical drag
     el.dispatchEvent(new MouseEvent('mousedown', { clientX: 100, clientY: 300 }))
     el.dispatchEvent(new MouseEvent('click', { clientX: 100, clientY: 350 }))
-    expect(wrapper.emitted('prevPage')).toBeFalsy()
+    expect(wrapper.emitted('prevPage')).toBeUndefined()
   })
 
   it('zoomStyle is applied to zoom-layer', () => {
