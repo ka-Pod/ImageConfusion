@@ -19,7 +19,6 @@ const emit = defineEmits<{ close: [] }>()
 const { settings, updateSetting } = useSettings()
 const currentPage = ref(props.startPage)
 const internalTotal = computed(() => props.totalPages)
-const zoomMode = ref(false)
 const toolbarHidden = ref(false)
 
 function onToolbarVisible(v: boolean) {
@@ -57,19 +56,15 @@ function toggleScrollDisplayMode() {
   )
 }
 
-// ── Keyboard ──
-function onKeyDown(e: KeyboardEvent) {
-  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-    e.preventDefault(); prevPage()
-  } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-    e.preventDefault(); nextPage()
-  } else if (e.key === 'Escape') {
-    e.preventDefault(); closeViewer()
-  }
-}
-
-onMounted(() => document.addEventListener('keydown', onKeyDown))
-onUnmounted(() => document.removeEventListener('keydown', onKeyDown))
+// ── Prevent body scrollbar when viewer is open ──
+onMounted(() => {
+  document.body.style.overflow = 'hidden'
+  document.addEventListener('keydown', onKeyDown)
+})
+onUnmounted(() => {
+  document.body.style.overflow = ''
+  document.removeEventListener('keydown', onKeyDown)
+})
 
 
 </script>
@@ -80,11 +75,9 @@ onUnmounted(() => document.removeEventListener('keydown', onKeyDown))
       :current-page="currentPage"
       :total-pages="internalTotal"
       :mode="mode"
-      :zoom-mode="zoomMode"
       :scroll-display-mode="settings.scrollDisplayMode"
       :hidden="toolbarHidden"
       @close="closeViewer"
-      @toggle-zoom-mode="toggleZoomMode"
       @toggle-scroll-display-mode="toggleScrollDisplayMode"
     />
 
@@ -104,7 +97,6 @@ onUnmounted(() => document.removeEventListener('keydown', onKeyDown))
       :current-page="currentPage"
       :scroll-gap="settings.scrollGap"
       :scroll-display-mode="settings.scrollDisplayMode"
-      :zoom-mode="zoomMode"
       @update:current-page="currentPage = $event"
       @toolbar-visible="onToolbarVisible"
     />

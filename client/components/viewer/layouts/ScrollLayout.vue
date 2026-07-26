@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch, nextTick, type Ref } from 'vue'
-import { useZoomPan } from '../composables/useZoomPan'
+import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 
 const props = defineProps<{
   pageUrl: (index: number) => string
@@ -8,7 +7,6 @@ const props = defineProps<{
   currentPage: number
   scrollGap: number
   scrollDisplayMode: 'single' | 'multi'
-  zoomMode: boolean
 }>()
 
 const emit = defineEmits<{
@@ -18,10 +16,10 @@ const emit = defineEmits<{
 
 const scrollContainer = ref<HTMLElement | null>(null)
 
-// useZoomPan for transform-based zoom
-const { zoomLevel, handleWheel: zoomWheel, handleDblClick, resetZoom,
-        handleTouchStart, handleTouchMove, handleTouchEnd, lastTransformOrigin } =
-  useZoomPan({ zoomTarget: scrollContainer, zoomMode: 'transform' })
+// mahIndex-style zoom state
+let zoomLevel = 1
+let isZoomed = false
+let zoomTimer: ReturnType<typeof setTimeout> | null = null
 
 // Cache for page positions (avoids querySelectorAll per scroll frame)
 let pagePositions: { top: number; height: number; index: number }[] = []
@@ -53,10 +51,6 @@ function pageStyles(i: number) {
   const marginBottom = !isSingle && i < props.totalPages ? props.scrollGap + 'px' : undefined
   return {
     ...(marginBottom !== undefined ? { marginBottom } : {}),
-    ...(props.zoomMode ? {
-      transform: `scale(${zoomLevel.value})`,
-      transformOrigin: `${lastTransformOrigin.value.x}% ${lastTransformOrigin.value.y}%`,
-    } : {}),
   }
 }
 
@@ -181,15 +175,42 @@ function onScrollThrottled() {
   }, 300)
 }
 
-// Zoom mode: override wheel behavior
 function handleWheel(e: WheelEvent) {
-  if (props.zoomMode) {
+  if (e.shiftKey) {
+    // mahIndex-style: Shift+wheel = CSS scale zoom
     e.preventDefault()
-    zoomWheel(e)
-  } else {
-    // Normal scroll — do nothing, let browser handle it
-    onScrollThrottled()
+    const delta = e.deltaY > 0 ? -0.1 : 0.1
+    zoomLevel = Math.max(0.5, Math.min(3, zoomLevel + delta))
+
+    const container = scrollContainer.value
+    if (!container) return
+    const cards = container.querySelectorAll<HTMLElement>('[data-page-index]')
+    cards.forEach((card, i) => {
+      const img = card.querySelector<HTMLElement>('img')
+      if (!img) return
+      img.style.transform = `scale(${zoomLevel})`
+      img.style.transformOrigin = 'center top'
+      img.style.transition = 'transform 0.1s ease'
+
+      if (zoomLevel > 1 && i < cards.length - 1) {
+        card.style.marginBottom = (8 + img.offsetHeight * (zoomLevel - 1)) + 'px'
+      } else {
+        card.style.marginBottom = ''
+      }
+    })
+
+    updatePagePositions()
+    isZoomed = zoomLevel !== 1
+    return
   }
+
+  if (e.ctrlKey) {
+    isZoomed = true
+    if (zoomTimer) clearTimeout(zoomTimer)
+    zoomTimer = setTimeout(() => { isZoomed = false }, 500)
+  }
+
+  onScrollThrottled()
 }
 
 function scrollToPage(index: number) {
@@ -197,16 +218,13 @@ function scrollToPage(index: number) {
   if (positionsDirty) updatePagePositions()
   const pos = pagePositions.find(p => p.index === index)
   if (pos) {
-    scrollContainer.value.scrollTop = pos.top
+    scrollContainer.value.scrollTo({ top: pos.top, behavior: 'smooth' })
   }
 }
 
-watch(() => props.zoomMode, () => {
-  resetZoom()
-})
-
 watch(() => props.scrollDisplayMode, () => {
-  resetZoom()
+  zoomLevel = 1
+  isZoomed = false
   positionsDirty = true
   nextTick(() => {
     updatePagePositions()
@@ -240,6 +258,14 @@ watch(() => props.totalPages, async () => {
   }
 })
 
+// mahIndex-style touch handling
+function onTouchStart(e: TouchEvent) {
+  if (e.touches.length === 2) isZoomed = true
+}
+function onTouchEnd() {
+  isZoomed = false
+}
+
 // ResizeObserver for snap behavior on window resize
 let resizeObserver: ResizeObserver | null = null
 
@@ -262,6 +288,7 @@ onUnmounted(() => {
   resizeObserver?.disconnect()
   cancelAnimationFrame(scrollRafId)
   if (scrollEndTimer) clearTimeout(scrollEndTimer)
+  if (zoomTimer) clearTimeout(zoomTimer)
 })
 
 function setImgRef(el: HTMLImageElement | null, index: number) {
@@ -285,21 +312,17 @@ function setImgRef(el: HTMLImageElement | null, index: number) {
     ref="scrollContainer"
     class="scroll-container"
     :class="{ 'scroll-container--single': scrollDisplayMode === 'single' }"
+    :style="{ scrollSnapType: isZoomed ? 'none' : '' }"
     @wheel="handleWheel"
-    @dblclick="handleDblClick"
-    @touchstart="handleTouchStart"
-    @touchmove="handleTouchMove"
-    @touchend="handleTouchEnd"
+    @touchstart="onTouchStart"
+    @touchend="onTouchEnd"
   >
     <div
       v-for="i in totalPages"
       :key="i"
       :data-page-index="i - 1"
       class="scroll-page"
-      :class="{
-        'scroll-page--single': scrollDisplayMode === 'single',
-        'scroll-page--zoomed': zoomMode
-      }"
+      :class="{ 'scroll-page--single': scrollDisplayMode === 'single' }"
       :style="pageStyles(i)"
     >
       <img

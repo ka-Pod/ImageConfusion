@@ -3,14 +3,12 @@ defineProps<{
   currentPage: number
   totalPages: number
   mode: 'single' | 'scroll' | 'double'
-  zoomMode: boolean
   scrollDisplayMode: 'single' | 'multi'
   hidden: boolean
 }>()
 
 const emit = defineEmits<{
   close: []
-  toggleZoomMode: []
   toggleScrollDisplayMode: []
 }>()
 </script>
@@ -29,13 +27,6 @@ const emit = defineEmits<{
       @click="emit('toggleScrollDisplayMode')"
     >
       {{ scrollDisplayMode === 'single' ? '多页' : '单页' }}
-    </button>
-    <button
-      v-if="mode === 'scroll'"
-      class="toolbar-btn toolbar-btn-toggle"
-      @click="emit('toggleZoomMode')"
-    >
-      {{ zoomMode ? '缩放中' : '滚动中' }}
     </button>
   </div>
 </template>
