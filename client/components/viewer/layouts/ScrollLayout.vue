@@ -62,7 +62,6 @@ let observer: IntersectionObserver | null = null
 let scrollRafId = 0
 let lastReconciledCenter = -1
 let programmaticScrollTarget: number | null = null
-let programmaticScrollGuard = false
 let scrollEndTimer: ReturnType<typeof setTimeout> | null = null
 
 const KEEP_RANGE = 15
@@ -147,9 +146,8 @@ function onScrollThrottled() {
       if (target && Math.abs(st - target.top) > 100) {
         return  // still animating, skip this frame
       }
-      // Reached target (or no target found) — clear guard
+      // Reached target (or no target found) — clear target
       programmaticScrollTarget = null
-      programmaticScrollGuard = false
     }
 
     // Bug 3: toolbar hide/show only in single-page mode
@@ -250,7 +248,6 @@ function scrollToPage(index: number) {
   if (pos) {
     // Bug 15: set programmatic target to prevent scroll-feedback loop
     programmaticScrollTarget = safeIndex
-    programmaticScrollGuard = true
     scrollContainer.value.scrollTo({ top: pos.top, behavior: 'smooth' })
   }
 }
@@ -268,9 +265,8 @@ watch(() => props.scrollDisplayMode, () => {
 
 // External page changes (keyboard, programmatic) → scroll to page
 watch(() => props.currentPage, (newPage) => {
-  if (fromScroll || programmaticScrollGuard) {
+  if (fromScroll) {
     fromScroll = false
-    programmaticScrollGuard = false
     return
   }
   scrollToPage(newPage)
@@ -317,6 +313,9 @@ onMounted(async () => {
     resizeObserver = new ResizeObserver(() => updateSnapBehavior())
     resizeObserver.observe(scrollContainer.value)
   }
+
+  // Capture-phase keyboard listener: intercept arrow keys when zoomed in
+  document.addEventListener('keydown', onInternalKeyDown, { capture: true })
 })
 
 onUnmounted(() => {
@@ -326,7 +325,20 @@ onUnmounted(() => {
   cancelAnimationFrame(scrollRafId)
   if (scrollEndTimer) clearTimeout(scrollEndTimer)
   if (zoomTimer) clearTimeout(zoomTimer)
+  document.removeEventListener('keydown', onInternalKeyDown, { capture: true })
 })
+
+function onInternalKeyDown(e: KeyboardEvent) {
+  if (zoomLevel <= 1.5 || !scrollContainer.value) return
+  const key = e.key
+  const isUpDown = key === 'ArrowUp' || key === 'ArrowDown' || key === 'ArrowLeft' || key === 'ArrowRight'
+  if (!isUpDown) return
+  e.preventDefault()
+  e.stopImmediatePropagation()
+  const step = scrollContainer.value.clientHeight * 0.3
+  const delta = (key === 'ArrowDown' || key === 'ArrowRight') ? step : -step
+  scrollContainer.value.scrollBy({ top: delta, behavior: 'smooth' })
+}
 
 function setImgRef(el: HTMLImageElement | null, index: number) {
   if (el) {
