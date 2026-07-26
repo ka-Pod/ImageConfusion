@@ -168,22 +168,106 @@ api.get('/:id', async (c: Context) => {
   return c.json(comic)
 })
 
+// Concurrent request dedup: pending decrypts keyed by `${id}:${page}`
+const pendingDecrypts = new Map<string, Promise<Buffer | null>>()
+
+async function decryptAndReturn(id: string, page: number): Promise<Buffer | null> {
+  let raw: Buffer | null
+  let jpeg: Buffer
+  try {
+    raw = await storage.readZipPage(id, page)
+    if (!raw) return null
+    jpeg = await storage.decryptToJpeg(raw)
+  } catch (e) {
+    log('ERROR', `page decrypt failed: ${e}`)
+    return null
+  }
+
+  // Don't wait for cache write
+  queueMicrotask(async () => {
+    try {
+      await storage.writeCache(id, page, jpeg)
+    } catch (e) {
+      log('WARN', `cache write failed: ${e}`)
+    }
+  })
+
+  return jpeg
+}
+
+// Background prefetch with max 2 concurrent + dedup
+const activePrefetches = new Map<string, Promise<void>>()
+const PREFETCH_MAX = 2
+
+async function doPrefetch(id: string, target: number): Promise<void> {
+  try {
+    const cached = await storage.readCache(id, target)
+    if (cached) return
+    const raw = await storage.readZipPage(id, target)
+    if (!raw) return
+    const jpeg = await storage.decryptToJpeg(raw)
+    await storage.writeCache(id, target, jpeg)
+  } catch {
+    // prefetch failures silent
+  }
+}
+
+async function prefetchAdjacent(id: string, page: number): Promise<void> {
+  const total = await storage.countZipPages(id)
+  const targets = [page - 1, page + 1].filter(i => i >= 0 && i < total)
+  const running: Promise<void>[] = []
+
+  for (const target of targets) {
+    const key = `${id}:${target}`
+    if (activePrefetches.has(key)) {
+      running.push(activePrefetches.get(key)!)
+      continue
+    }
+    const p = doPrefetch(id, target)
+    activePrefetches.set(key, p)
+    p.finally(() => activePrefetches.delete(key))
+    running.push(p)
+    if (running.length >= PREFETCH_MAX) break
+  }
+
+  await Promise.allSettled(running)
+}
+
 api.get('/:id/page/:n', async (c: Context) => {
   const id = c.req.param('id') || ''
   const pageParam = c.req.param('n')
   const page = pageParam ? parseInt(pageParam, 10) : Number.NaN
   if (Number.isNaN(page) || page < 0) return c.json({ error: 'Invalid page' }, 400)
 
-  // Try cache first
-  let jpeg = await storage.readCache(id, page)
-  if (!jpeg) {
-    const pageBuffer = await storage.readZipPage(id, page)
-    if (!pageBuffer) return c.notFound()
-    jpeg = await storage.decryptToJpeg(pageBuffer)
-    storage.writeCache(id, page, jpeg).catch(() => {})
+  // Check cache first
+  const jpeg = await storage.readCache(id, page)
+  if (jpeg) {
+    // Cache hit: fire background prefetch, return immediately
+    queueMicrotask(() => prefetchAdjacent(id, page))
+    return c.body(new Uint8Array(jpeg), 200, { 'Content-Type': 'image/jpeg' })
   }
 
-  return c.body(new Uint8Array(jpeg), 200, { 'Content-Type': 'image/jpeg' })
+  // Dedup concurrent requests for the same page
+  const key = `${id}:${page}`
+  const existing = pendingDecrypts.get(key)
+  if (existing) {
+    const result = await existing
+    if (!result) return c.notFound()
+    return c.body(new Uint8Array(result), 200, { 'Content-Type': 'image/jpeg' })
+  }
+
+  // Start decrypt, register, fire prefetch after resolve
+  const promise = decryptAndReturn(id, page)
+  pendingDecrypts.set(key, promise)
+  promise.finally(() => pendingDecrypts.delete(key))
+
+  const result = await promise
+  if (!result) return c.notFound()
+
+  // Fire background prefetch BEFORE returning
+  queueMicrotask(() => prefetchAdjacent(id, page))
+
+  return c.body(new Uint8Array(result), 200, { 'Content-Type': 'image/jpeg' })
 })
 
 api.delete('/:id', async (c: Context) => {
