@@ -7,10 +7,12 @@ import unzipper from 'unzipper'
 import { decryptPixels } from '../confuse'
 import { extractZipAll, extractZipEntry } from '../batch'
 
-import { STORAGE_DIR, TMP_DIR } from '../config'
-
 const PAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'] as const
 const PAGE_NAME_RE = /^page_\d+\.(png|jpe?g|webp)$/i
+
+function getStorageDir(): string {
+  return process.env.IMAGE_CONFUSION_STORAGE_DIR || join(process.cwd(), 'storage')
+}
 
 export type ComicMeta = {
   name: string
@@ -27,7 +29,7 @@ export type ComicEntry = ComicMeta & {
 }
 
 async function ensureStorageDir(): Promise<void> {
-  const dir = STORAGE_DIR()
+  const dir = getStorageDir()
   if (!existsSync(dir)) {
     await mkdir(dir, { recursive: true })
   }
@@ -40,7 +42,7 @@ export async function saveComic(zipBuffer: Buffer, meta: ComicMeta): Promise<str
 
   await ensureStorageDir()
   const id = randomUUID()
-  const dir = join(STORAGE_DIR(), id)
+  const dir = join(getStorageDir(), id)
   await mkdir(dir, { recursive: true })
 
   const tmpPath = join(dir, 'encrypted.zip.tmp')
@@ -57,12 +59,11 @@ export async function saveComic(zipBuffer: Buffer, meta: ComicMeta): Promise<str
 }
 
 async function generateCover(zipPath: string, coverIndex: number, dir: string): Promise<void> {
-  const coverBuffer = await readZipPage(zipPath, coverIndex)
+  const coverBuffer = await readZipPageByPath(zipPath, coverIndex)
   if (!coverBuffer) return
-  const raw = await sharp(coverBuffer).ensureAlpha().raw().toBuffer()
-  const { width = 0, height = 0 } = await sharp(coverBuffer).metadata()
-  const decrypted = decryptPixels({ data: new Uint8Array(raw), width, height, channels: 4 })
-  const jpeg = await sharp(Buffer.from(decrypted), { raw: { width, height, channels: 4 } })
+  const { data, info } = await sharp(coverBuffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const decrypted = decryptPixels({ data: new Uint8Array(data), width: info.width, height: info.height, channels: 4 })
+  const jpeg = await sharp(Buffer.from(decrypted), { raw: { width: info.width, height: info.height, channels: 4 } })
     .resize(250)
     .jpeg({ quality: 70 })
     .toBuffer()
@@ -73,7 +74,7 @@ function pageBaseName(index: number): string {
   return `page_${String(index + 1).padStart(3, '0')}`
 }
 
-async function readZipPage(zipPath: string, pageIndex: number): Promise<Buffer | null> {
+async function readZipPageByPath(zipPath: string, pageIndex: number): Promise<Buffer | null> {
   const base = pageBaseName(pageIndex)
   for (const ext of PAGE_EXTENSIONS) {
     const pageBuffer = await extractZipEntry(zipPath, `${base}.${ext}`)
@@ -82,18 +83,78 @@ async function readZipPage(zipPath: string, pageIndex: number): Promise<Buffer |
   return null
 }
 
+// Exported readZipPage constructs the zip path from the comic id
+export async function readZipPage(id: string, pageIndex: number): Promise<Buffer | null> {
+  const dir = join(getStorageDir(), id)
+  const zipPath = join(dir, 'encrypted.zip')
+  if (!existsSync(zipPath)) return null
+  return readZipPageByPath(zipPath, pageIndex)
+}
+
+// Decrypt a page buffer to JPEG with merged sharp pipeline
+export async function decryptToJpeg(buffer: Buffer): Promise<Buffer> {
+  const { data, info } = await sharp(buffer)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+
+  const decrypted = decryptPixels({
+    data: new Uint8Array(data),
+    width: info.width,
+    height: info.height,
+    channels: 4,
+  })
+
+  return sharp(Buffer.from(decrypted), {
+    raw: { width: info.width, height: info.height, channels: 4 },
+  })
+    .jpeg({ quality: 95 })
+    .toBuffer()
+}
+
+// Cache read
+export async function readCache(id: string, page: number): Promise<Buffer | null> {
+  const cachedPath = resolve(process.cwd(), 'tmp', 'previews', id, `${pageBaseName(page)}.jpg`)
+  if (!existsSync(cachedPath)) return null
+  return readFile(cachedPath)
+}
+
+// Cache write
+export async function writeCache(id: string, page: number, buffer: Buffer): Promise<void> {
+  const previewDir = resolve(process.cwd(), 'tmp', 'previews', id)
+  await mkdir(previewDir, { recursive: true })
+  await writeFile(join(previewDir, `${pageBaseName(page)}.jpg`), buffer)
+}
+
+// TTL-cached page count
+const totalPagesCache = new Map<string, { count: number; ts: number }>()
+const TTL = 60_000
+
+export async function countZipPages(id: string): Promise<number> {
+  const cached = totalPagesCache.get(id)
+  if (cached && Date.now() - cached.ts < TTL) return cached.count
+
+  const dir = join(getStorageDir(), id)
+  const zipPath = join(dir, 'encrypted.zip')
+  if (!existsSync(zipPath)) return 0
+  const count = await countPagesInZip(zipPath)
+  totalPagesCache.set(id, { count, ts: Date.now() })
+  return count
+}
+
 export async function deleteComic(id: string): Promise<boolean> {
-  const dir = join(STORAGE_DIR(), id)
+  const dir = join(getStorageDir(), id)
   if (!existsSync(dir)) return false
   await rm(dir, { recursive: true, force: true })
-  const previewDir = resolve(TMP_DIR(), 'previews', id)
+  const previewDir = join(process.cwd(), 'tmp', 'previews', id)
   if (existsSync(previewDir)) {
     await rm(previewDir, { recursive: true, force: true })
   }
+  totalPagesCache.delete(id)
   return true
 }
 
-async function countPages(zipPath: string): Promise<number> {
+async function countPagesInZip(zipPath: string): Promise<number> {
   try {
     const directory = await unzipper.Open.file(zipPath)
     return directory.files.filter(f =>
@@ -106,7 +167,7 @@ async function countPages(zipPath: string): Promise<number> {
 
 export async function listComics(): Promise<ComicEntry[]> {
   await ensureStorageDir()
-  const storageDir = STORAGE_DIR()
+  const storageDir = getStorageDir()
   const entries = await readdir(storageDir)
   const comics: ComicEntry[] = []
 
@@ -125,7 +186,7 @@ export async function listComics(): Promise<ComicEntry[]> {
         coverBase64 = (await readFile(coverPath)).toString('base64')
       }
 
-      const totalPages = await countPages(zipPath)
+      const totalPages = await countPagesInZip(zipPath)
       comics.push({ id: entry, ...meta, totalPages, coverBase64 })
     } catch {
       continue
@@ -137,7 +198,7 @@ export async function listComics(): Promise<ComicEntry[]> {
 }
 
 export async function getComic(id: string): Promise<ComicEntry | null> {
-  const dir = join(STORAGE_DIR(), id)
+  const dir = join(getStorageDir(), id)
   const zipPath = join(dir, 'encrypted.zip')
   const coverPath = join(dir, 'cover.jpg')
   if (!existsSync(zipPath)) return null
@@ -151,7 +212,7 @@ export async function getComic(id: string): Promise<ComicEntry | null> {
       coverBase64 = (await readFile(coverPath)).toString('base64')
     }
 
-    const totalPages = await countPages(zipPath)
+    const totalPages = await countPagesInZip(zipPath)
     return { id, ...meta, totalPages, coverBase64 }
   } catch {
     return null
@@ -159,24 +220,21 @@ export async function getComic(id: string): Promise<ComicEntry | null> {
 }
 
 export async function decryptComic(id: string): Promise<{ sessionId: string; totalPages: number } | null> {
-  const zipPath = join(STORAGE_DIR(), id, 'encrypted.zip')
+  const zipPath = join(getStorageDir(), id, 'encrypted.zip')
   if (!existsSync(zipPath)) return null
 
   try {
     const files = await extractZipAll(await readFile(zipPath))
     const imageFiles = files.filter(f => PAGE_NAME_RE.test(f.name))
     const sessionId = randomUUID()
-    const tmpDir = resolve(TMP_DIR(), `gallery-${sessionId}`)
+    const tmpDir = join(process.cwd(), 'tmp', `gallery-${sessionId}`)
     await mkdir(tmpDir, { recursive: true })
 
     for (let i = 0; i < imageFiles.length; i++) {
       const file = imageFiles[i]
-      const raw = await sharp(file.buffer).ensureAlpha().raw().toBuffer()
-      const meta = await sharp(file.buffer).metadata()
-      const w = meta.width || 0
-      const h = meta.height || 0
-      const decrypted = decryptPixels({ data: new Uint8Array(raw), width: w, height: h, channels: 4 })
-      const jpeg = await sharp(Buffer.from(decrypted), { raw: { width: w, height: h, channels: 4 } })
+      const { data, info } = await sharp(file.buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+      const decrypted = decryptPixels({ data: new Uint8Array(data), width: info.width, height: info.height, channels: 4 })
+      const jpeg = await sharp(Buffer.from(decrypted), { raw: { width: info.width, height: info.height, channels: 4 } })
         .jpeg({ quality: 95 })
         .toBuffer()
       await writeFile(join(tmpDir, `${pageBaseName(i)}.jpg`), jpeg)
@@ -189,57 +247,12 @@ export async function decryptComic(id: string): Promise<{ sessionId: string; tot
 }
 
 export function getDecryptedPage(sessionId: string, page: number): string {
-  return resolve(TMP_DIR(), `gallery-${sessionId}`, `page_${String(page + 1).padStart(3, '0')}.jpg`)
+  return join(process.cwd(), 'tmp', `gallery-${sessionId}`, `page_${String(page + 1).padStart(3, '0')}.jpg`)
 }
 
 export async function cleanupDecryptSession(sessionId: string): Promise<void> {
-  const dir = resolve(TMP_DIR(), `gallery-${sessionId}`)
+  const dir = join(process.cwd(), 'tmp', `gallery-${sessionId}`)
   if (existsSync(dir)) {
     await rm(dir, { recursive: true, force: true })
   }
 }
-
-export async function getComicTotalPages(id: string): Promise<number> {
-  const zipPath = join(STORAGE_DIR(), id, 'encrypted.zip')
-  if (!existsSync(zipPath)) return 0
-  return countPages(zipPath)
-}
-
-export async function getOrCreatePage(id: string, page: number): Promise<Buffer | null> {
-  const zipPath = join(STORAGE_DIR(), id, 'encrypted.zip')
-  if (!existsSync(zipPath)) return null
-
-  try {
-    const previewDir = resolve(TMP_DIR(), 'previews', id)
-    const cachedPath = join(previewDir, `${pageBaseName(page)}.jpg`)
-    if (existsSync(cachedPath)) {
-      return await readFile(cachedPath)
-    }
-
-    const pageBuffer = await readZipPage(zipPath, page)
-    if (!pageBuffer) return null
-
-    const raw = await sharp(pageBuffer).ensureAlpha().raw().toBuffer()
-    const { width = 0, height = 0 } = await sharp(pageBuffer).metadata()
-    const decrypted = decryptPixels({ data: new Uint8Array(raw), width, height, channels: 4 })
-    const jpeg = await sharp(Buffer.from(decrypted), { raw: { width, height, channels: 4 } })
-      .jpeg({ quality: 95 })
-      .toBuffer()
-
-    await mkdir(previewDir, { recursive: true })
-    await writeFile(cachedPath, jpeg)
-    return jpeg
-  } catch {
-    return null
-  }
-}
-
-export async function prefetchPages(id: string, current: number, total: number): Promise<void> {
-  const targets = [current - 1, current + 1].filter(i => i >= 0 && i < total)
-  for (const target of targets) {
-    const cachedPath = resolve(TMP_DIR(), 'previews', id, `${pageBaseName(target)}.jpg`)
-    if (existsSync(cachedPath)) continue
-    await getOrCreatePage(id, target)
-  }
-}
-

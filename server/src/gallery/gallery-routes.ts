@@ -112,11 +112,10 @@ api.post('/save-from-batch', async (c: Context) => {
     const repackFiles: { name: string; buffer: Buffer }[] = [{ name: 'metadata.json', buffer: metaBuffer }]
     for (let i = 0; i < images.length; i++) {
       const idx = String(i + 1).padStart(3, '0')
-      const raw = await sharp(images[i].buffer).ensureAlpha().raw().toBuffer()
-      const imgMeta = await sharp(images[i].buffer).metadata()
-      const w = imgMeta.width || 0
-      const h = imgMeta.height || 0
-      const decrypted = decryptPixels({ data: new Uint8Array(raw), width: w, height: h, channels: 4 })
+      const { data, info } = await sharp(images[i].buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+      const w = info.width || 0
+      const h = info.height || 0
+      const decrypted = decryptPixels({ data: new Uint8Array(data), width: w, height: h, channels: 4 })
       const reEncrypted = encryptPixels({ data: decrypted, width: w, height: h, channels: 4 })
       const png = await sharp(Buffer.from(reEncrypted), { raw: { width: w, height: h, channels: 4 } }).png().toBuffer()
       repackFiles.push({ name: `page_${idx}.png`, buffer: png })
@@ -175,12 +174,13 @@ api.get('/:id/page/:n', async (c: Context) => {
   const page = pageParam ? parseInt(pageParam, 10) : Number.NaN
   if (Number.isNaN(page) || page < 0) return c.json({ error: 'Invalid page' }, 400)
 
-  const jpeg = await storage.getOrCreatePage(id, page)
-  if (!jpeg) return c.notFound()
-
-  const totalPages = await storage.getComicTotalPages(id)
-  if (totalPages > 0) {
-    storage.prefetchPages(id, page, totalPages).catch(() => {})
+  // Try cache first
+  let jpeg = await storage.readCache(id, page)
+  if (!jpeg) {
+    const pageBuffer = await storage.readZipPage(id, page)
+    if (!pageBuffer) return c.notFound()
+    jpeg = await storage.decryptToJpeg(pageBuffer)
+    storage.writeCache(id, page, jpeg).catch(() => {})
   }
 
   return c.body(new Uint8Array(jpeg), 200, { 'Content-Type': 'image/jpeg' })

@@ -6,7 +6,6 @@ import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 
 const TEST_STORAGE = join(process.cwd(), `storage-test-${randomUUID()}`)
-process.env.IMAGE_CONFUSION_STORAGE_DIR = TEST_STORAGE
 
 async function createEncryptedTestZip(pages: number): Promise<Buffer> {
   const { createZipFile, processImageBuffer } = await import('../batch')
@@ -83,7 +82,7 @@ describe('gallery storage', () => {
     expect(cover[1]).toBe(0xD8)
   })
 
-  test('saveComic and getOrCreatePage support JPG page files', async () => {
+  test('saveComic with JPG page files and readZipPage/decryptToJpeg', async () => {
     const { createZipFile, processImageBuffer } = await import('../batch')
 
     const pixels = new Uint8Array(4 * 16 * 16)
@@ -107,10 +106,11 @@ describe('gallery storage', () => {
     const coverPath = join(TEST_STORAGE, id, 'cover.jpg')
     expect(existsSync(coverPath)).toBe(true)
 
-    const page = await storage.getOrCreatePage(id, 0)
-    expect(page).not.toBeNull()
-    expect(page![0]).toBe(0xFF)
-    expect(page![1]).toBe(0xD8)
+    const pageBuffer = await storage.readZipPage(id, 0)
+    expect(pageBuffer).not.toBeNull()
+    const jpeg = await storage.decryptToJpeg(pageBuffer!)
+    expect(jpeg[0]).toBe(0xFF)
+    expect(jpeg[1]).toBe(0xD8)
   })
 
   test('deleteComic removes comic directory', async () => {
@@ -134,8 +134,12 @@ describe('gallery storage', () => {
     const meta = { name: 'delete-cache-test', author: '', source: '', createdAt: new Date().toISOString(), coverIndex: 0 }
     const id = await storage.saveComic(zipBuffer, meta)
 
-    // trigger cache creation
-    await storage.getOrCreatePage(id, 0)
+    // trigger cache creation via writeCache
+    const pageBuffer = await storage.readZipPage(id, 0)
+    expect(pageBuffer).not.toBeNull()
+    const jpeg = await storage.decryptToJpeg(pageBuffer!)
+    await storage.writeCache(id, 0, jpeg)
+
     const previewDir = join(process.cwd(), 'tmp', 'previews', id)
     expect(existsSync(previewDir)).toBe(true)
 
@@ -326,5 +330,46 @@ describe('gallery storage', () => {
     mse = mse / decData.length
 
     expect(mse).toBeLessThan(250)
+  })
+})
+
+describe('gallery-storage refactored functions', () => {
+  test('readZipPage returns null for non-existent comic', async () => {
+    const result = await storage.readZipPage('nonexistent', 0)
+    expect(result).toBeNull()
+  })
+
+  test('decryptToJpeg returns a Buffer', async () => {
+    const testBuffer = await sharp({ create: { width: 2, height: 2, channels: 3, background: { r: 255, g: 0, b: 0 } } })
+      .png()
+      .toBuffer()
+    const result = await storage.decryptToJpeg(testBuffer)
+    expect(result).toBeInstanceOf(Buffer)
+    expect(result.length).toBeGreaterThan(0)
+  })
+
+  test('readCache returns null for uncached page', async () => {
+    const result = await storage.readCache('test-id', 999)
+    expect(result).toBeNull()
+  })
+
+  test('writeCache and readCache roundtrip', async () => {
+    const testBuffer = await sharp({ create: { width: 2, height: 2, channels: 3, background: { r: 255, g: 0, b: 0 } } })
+      .jpeg()
+      .toBuffer()
+    await storage.writeCache('cache-roundtrip', 0, testBuffer)
+    const result = await storage.readCache('cache-roundtrip', 0)
+    expect(result).not.toBeNull()
+    expect(Buffer.from(result!).equals(testBuffer)).toBe(true)
+    // cleanup
+    const previewDir = join(process.cwd(), 'tmp', 'previews', 'cache-roundtrip')
+    if (existsSync(previewDir)) {
+      await rm(previewDir, { recursive: true, force: true })
+    }
+  })
+
+  test('countZipPages returns 0 for non-existent comic', async () => {
+    const count = await storage.countZipPages('nonexistent')
+    expect(count).toBe(0)
   })
 })
