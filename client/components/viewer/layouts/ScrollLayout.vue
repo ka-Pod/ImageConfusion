@@ -61,6 +61,8 @@ const imgRefs = ref<(HTMLImageElement | null)[]>([])
 let observer: IntersectionObserver | null = null
 let scrollRafId = 0
 let lastReconciledCenter = -1
+let programmaticScrollTarget: number | null = null
+let programmaticScrollGuard = false
 let scrollEndTimer: ReturnType<typeof setTimeout> | null = null
 
 const KEEP_RANGE = 15
@@ -73,7 +75,6 @@ function setupObserver() {
       if (entry.isIntersecting) {
         const idx = parseInt(entry.target.getAttribute('data-page-index') || '', 10)
         if (!isNaN(idx)) {
-          emit('update:currentPage', idx)
           reconcileImages(idx)
         }
       }
@@ -121,7 +122,6 @@ function reconcileImages(centerIdx: number) {
       }
     } else if (dist > UNLOAD_RANGE) {
       if (img.src) {
-        img.src = ''
         img.removeAttribute('src')
       }
     }
@@ -136,13 +136,27 @@ function onScrollThrottled() {
   cancelAnimationFrame(scrollRafId)
   scrollRafId = requestAnimationFrame(() => {
     if (!scrollContainer.value) return
+
     if (positionsDirty) updatePagePositions()
     const container = scrollContainer.value
     const st = container.scrollTop
 
-    // Toolbar hide/show on scroll direction (single-page mode)
-    if (st > lastScrollTop) emit('toolbarVisible', false)
-    else if (st < lastScrollTop) emit('toolbarVisible', true)
+    // Bug 15: During programmatic smooth scroll, suppress emit until near target
+    if (programmaticScrollTarget !== null) {
+      const target = pagePositions.find(p => p.index === programmaticScrollTarget)
+      if (target && Math.abs(st - target.top) > 100) {
+        return  // still animating, skip this frame
+      }
+      // Reached target (or no target found) — clear guard
+      programmaticScrollTarget = null
+      programmaticScrollGuard = false
+    }
+
+    // Bug 3: toolbar hide/show only in single-page mode
+    if (props.scrollDisplayMode === 'single') {
+      if (st > lastScrollTop) emit('toolbarVisible', false)
+      else if (st < lastScrollTop) emit('toolbarVisible', true)
+    }
     lastScrollTop = st
 
     const scrollCenter = st + container.clientHeight / 2
@@ -156,22 +170,30 @@ function onScrollThrottled() {
         closestIdx = p.index
       }
     }
+
+    fromScroll = true
+    emit('update:currentPage', closestIdx)
+
     if (Math.abs(closestIdx - lastReconciledCenter) > 1) {
       reconcileImages(closestIdx)
       lastReconciledCenter = closestIdx
     }
-    fromScroll = true
-    emit('update:currentPage', closestIdx)
   })
 
-  // Clear and reset scroll-end timer
+  // Bug 5: scroll-end timer using pagePositions instead of hardcoded 1500
   if (scrollEndTimer) clearTimeout(scrollEndTimer)
   scrollEndTimer = setTimeout(() => {
     if (!scrollContainer.value) return
+    if (positionsDirty) updatePagePositions()
     const scrollCenter = scrollContainer.value.scrollTop + scrollContainer.value.clientHeight / 2
-    // Final reconcile at rest
-    const center = Math.round(scrollCenter / 1500) // rough page estimate
-    reconcileImages(center)
+    let closestIdx = 0
+    let closestDist = Infinity
+    for (const p of pagePositions) {
+      const elCenter = p.top + p.height / 2
+      const dist = Math.abs(elCenter - scrollCenter)
+      if (dist < closestDist) { closestDist = dist; closestIdx = p.index }
+    }
+    reconcileImages(closestIdx)
   }, 300)
 }
 
@@ -193,7 +215,14 @@ function handleWheel(e: WheelEvent) {
       img.style.transition = 'transform 0.1s ease'
 
       if (zoomLevel > 1 && i < cards.length - 1) {
-        card.style.marginBottom = (8 + img.offsetHeight * (zoomLevel - 1)) + 'px'
+        // Bug 7: only compensate if image has loaded (has natural height)
+        if (img.naturalHeight > 0) {
+          // Bug 6: use actual gap instead of hardcoded 8
+          const baseGap = props.scrollDisplayMode === 'single' ? 8 : props.scrollGap
+          card.style.marginBottom = (baseGap + img.offsetHeight * (zoomLevel - 1)) + 'px'
+        } else {
+          card.style.marginBottom = ''
+        }
       } else {
         card.style.marginBottom = ''
       }
@@ -216,8 +245,12 @@ function handleWheel(e: WheelEvent) {
 function scrollToPage(index: number) {
   if (!scrollContainer.value) return
   if (positionsDirty) updatePagePositions()
-  const pos = pagePositions.find(p => p.index === index)
+  const safeIndex = Math.max(0, Math.min(index, props.totalPages - 1)) // Bug 9
+  const pos = pagePositions.find(p => p.index === safeIndex)
   if (pos) {
+    // Bug 15: set programmatic target to prevent scroll-feedback loop
+    programmaticScrollTarget = safeIndex
+    programmaticScrollGuard = true
     scrollContainer.value.scrollTo({ top: pos.top, behavior: 'smooth' })
   }
 }
@@ -235,8 +268,9 @@ watch(() => props.scrollDisplayMode, () => {
 
 // External page changes (keyboard, programmatic) → scroll to page
 watch(() => props.currentPage, (newPage) => {
-  if (fromScroll) {
+  if (fromScroll || programmaticScrollGuard) {
     fromScroll = false
+    programmaticScrollGuard = false
     return
   }
   scrollToPage(newPage)
@@ -274,8 +308,11 @@ onMounted(async () => {
   setupObserver()
   setupMutationObserver()
   reconcileImages(0)
-  updatePagePositions()
+  updatePagePositions()       // Bug 4: calculate positions before navigating
   updateSnapBehavior()
+  if (props.currentPage > 0) { // Bug 2: scroll to non-zero initial page
+    scrollToPage(props.currentPage)
+  }
   if (scrollContainer.value) {
     resizeObserver = new ResizeObserver(() => updateSnapBehavior())
     resizeObserver.observe(scrollContainer.value)
@@ -298,6 +335,10 @@ function setImgRef(el: HTMLImageElement | null, index: number) {
     if (!el.hasAttribute('data-ratio-set')) {
       el.addEventListener('load', () => {
         el.style.aspectRatio = `${el.naturalWidth} / ${el.naturalHeight}`
+        positionsDirty = true
+        updateSnapBehavior()
+      }, { once: true })
+      el.addEventListener('error', () => {
         positionsDirty = true
         updateSnapBehavior()
       }, { once: true })
