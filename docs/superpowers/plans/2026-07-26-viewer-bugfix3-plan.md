@@ -16,7 +16,7 @@
 - No test artifacts left behind (check `tmp/`, `storage-test-*/`)
 - Each commit must include the test file changes
 - Composable/utility tests (no DOM) → `*.test.ts` + `bun test`
-- Component tests (need DOM mount) → `*.spec.ts` + `vitest run`
+- Component tests (need DOM mount) → `*.vitest.ts` + `bunx vitest run`
 
 ---
 
@@ -27,7 +27,7 @@
 | Runner | File pattern | Used for | Command |
 |--------|-------------|----------|---------|
 | `bun test` | `*.test.ts` | Composables (`useZoomPan`), utility functions, server tests | `bun test` |
-| `vitest` | `*.spec.ts` | **Vue component tests** that need `mount()` / `@vue/test-utils` | `npx vitest run` from `client/` |
+| `vitest` | `*.vitest.ts` | **Vue component tests** that need `mount()` / `@vue/test-utils` | `cd client && bunx vitest run` |
 
 ### vitest setup
 
@@ -41,14 +41,14 @@ export default defineConfig({
   plugins: [vue()],
   test: {
     environment: 'happy-dom',
-    include: ['**/*.spec.ts'],
+    include: ['**/*.vitest.ts'],
   },
 })
 ```
 
 ### Component test conventions
 
-1. **Place**: `*.spec.ts` in same directory as the component under test
+1. **Place**: `*.vitest.ts` in same directory as the component under test
 2. **Imports**: `import { describe, it, expect } from 'vitest'` + `import { mount } from '@vue/test-utils'`
 3. **Pattern**: `mount(Component, { props: {...} })` → interact → assert on DOM or emitted events
 4. **No internal state access**: Test behavior only (what renders, what emits), not internal vars like `fromScroll`
@@ -136,7 +136,7 @@ git commit -m "fix: include panOffset translate in useZoomPan zoomStyle (Bug 12)
 
 **Files:**
 - Modify: `client/components/viewer/layouts/DoubleLayout.vue`
-- Create: `client/components/viewer/layouts/DoubleLayout.spec.ts` (vitest)
+- Create: `client/components/viewer/layouts/DoubleLayout.vitest.ts` (vitest)
 
 **Interfaces:**
 - Consumes: Props (`currentPage`, `totalPages`, `pageUrl`), `useZoomPan` return values
@@ -285,7 +285,7 @@ git commit -m "fix: DoubleLayout gap 0 + drag-safe click (Bugs 13, 16)"
 
 **Files:**
 - Modify: `client/components/viewer/layouts/SingleLayout.vue`
-- Create: `client/components/viewer/layouts/SingleLayout.spec.ts` (vitest)
+- Create: `client/components/viewer/layouts/SingleLayout.vitest.ts` (vitest)
 
 - [ ] **Step 1: Add drag-distance tracking to SingleLayout**
 
@@ -661,9 +661,9 @@ git commit -m "fix: ScrollLayout - all bug fixes (Bugs 1-11, 15)
 
 **Files:**
 - Create: `client/vitest.config.ts`
-- Create: `client/components/viewer/layouts/ScrollLayout.spec.ts` (vitest)
-- Create: `client/components/viewer/ViewerContent.spec.ts` (vitest)
-- Create: `client/components/viewer/ViewerToolbar.spec.ts` (vitest)
+- Create: `client/components/viewer/layouts/ScrollLayout.vitest.ts` (vitest)
+- Create: `client/components/viewer/ViewerContent.vitest.ts` (vitest)
+- Create: `client/components/viewer/ViewerToolbar.vitest.ts` (vitest)
 
 - [ ] **Step 1: Create vitest config**
 
@@ -677,20 +677,20 @@ export default defineConfig({
   plugins: [vue()],
   test: {
     environment: 'happy-dom',
-    include: ['**/*.spec.ts'],
+    include: ['**/*.vitest.ts'],
   },
 })
 ```
 
-Verify vitest can run (may need `pnpm install`):
+Verify vitest can run:
 ```bash
-cd client && npx vitest run
+cd client && bunx vitest run
 ```
 Expected: No test files found (or a run with 0 matches, which means config works)
 
 - [ ] **Step 2: Write ScrollLayout spec**
 
-Create `ScrollLayout.spec.ts`:
+Create `ScrollLayout.vitest.ts`:
 
 ```typescript
 import { describe, it, expect } from 'vitest'
@@ -749,7 +749,7 @@ Expected: PASS
 
 - [ ] **Step 3: Write ViewerContent spec**
 
-Create `ViewerContent.spec.ts`:
+Create `ViewerContent.vitest.ts`:
 
 ```typescript
 import { describe, it, expect } from 'vitest'
@@ -796,7 +796,7 @@ Expected: PASS
 
 - [ ] **Step 4: Write ViewerToolbar spec**
 
-Create `ViewerToolbar.spec.ts`:
+Create `ViewerToolbar.vitest.ts`:
 
 ```typescript
 import { describe, it, expect } from 'vitest'
@@ -858,7 +858,7 @@ Expected: Both pass
 - [ ] **Step 6: Commit**
 
 ```bash
-git add client/vitest.config.ts client/components/viewer/layouts/ScrollLayout.spec.ts client/components/viewer/ViewerContent.spec.ts client/components/viewer/ViewerToolbar.spec.ts
+git add client/vitest.config.ts client/components/viewer/layouts/ScrollLayout.vitest.ts client/components/viewer/ViewerContent.vitest.ts client/components/viewer/ViewerToolbar.vitest.ts
 git commit -m "test: add vitest config + ScrollLayout/ViewerContent/ViewerToolbar component tests"
 ```
 

@@ -14,6 +14,8 @@ const emit = defineEmits<{
 }>()
 
 const spreadRef = ref<HTMLElement | null>(null)
+let clickStartX = 0
+let clickStartY = 0
 
 const { zoomStyle, handleWheel, handleDblClick, handleMouseDown, handleMouseMove, handleMouseUp } =
   useZoomPan({ zoomTarget: spreadRef, zoomMode: 'transform' })
@@ -34,7 +36,21 @@ const currentSpread = computed(() => spreads.value[currentSpreadIndex.value] ?? 
 const isFirstPage = computed(() => props.currentPage <= 0)
 const isLastPage = computed(() => props.currentPage >= props.totalPages - 1)
 
+function recordClickStart(e: MouseEvent) {
+  clickStartX = e.clientX
+  clickStartY = e.clientY
+}
+
+function handleMouseDownCombined(e: MouseEvent) {
+  recordClickStart(e)
+  handleMouseDown(e)
+}
+
 function onSpreadClick(e: MouseEvent) {
+  const dx = Math.abs(e.clientX - clickStartX)
+  const dy = Math.abs(e.clientY - clickStartY)
+  if (dx > 5 || dy > 5) return  // was a drag, not a click
+
   if (!spreadRef.value) return
   const rect = spreadRef.value.getBoundingClientRect()
   const x = e.clientX - rect.left
@@ -53,7 +69,7 @@ function onSpreadClick(e: MouseEvent) {
     :style="{ paddingTop: '52px', boxSizing: 'border-box' }"
     @wheel="handleWheel"
     @dblclick="handleDblClick"
-    @mousedown="handleMouseDown"
+    @mousedown="handleMouseDownCombined"
     @mousemove="handleMouseMove"
     @mouseup="handleMouseUp"
     @mouseleave="handleMouseUp"
@@ -95,7 +111,7 @@ function onSpreadClick(e: MouseEvent) {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 0;
   overflow: hidden;
   cursor: default;
 }
@@ -104,7 +120,7 @@ function onSpreadClick(e: MouseEvent) {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 0;
   width: 100%;
   height: 100%;
 }

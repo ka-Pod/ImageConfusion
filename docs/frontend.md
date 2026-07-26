@@ -826,13 +826,13 @@ IMAGE CONFUSION · ENCRYPT / DECRYPT · SERVER SIDE
 | Runner | 文件后缀 | 适用场景 | 命令 |
 |--------|---------|----------|------|
 | `bun:test` | `*.test.ts` | 无 DOM 的纯函数、composable、utility、服务端测试 | `bun test` |
-| `vitest` | `*.spec.ts` | Vue 组件测试（需要 `mount()` + DOM 环境） | `cd client && npx vitest run` |
+| `vitest` | `*.vitest.ts` | Vue 组件测试（需要 `mount()` + DOM 环境） | `cd client && bunx vitest run` |
 
 两个 runner 互不冲突，各自只扫描自己的文件后缀。
 
 ### 组件测试（vitest + @vue/test-utils + happy-dom）
 
-**文件位置：** `*.spec.ts` 放在组件同级目录。
+**文件位置：** `*.vitest.ts` 放在组件同级目录。
 
 **导入约定：**
 ```typescript
