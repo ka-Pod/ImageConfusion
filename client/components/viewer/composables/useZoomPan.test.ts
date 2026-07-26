@@ -1,5 +1,6 @@
 // client/components/viewer/composables/useZoomPan.test.ts
 import { describe, it, expect } from 'bun:test'
+import { useZoomPan } from './useZoomPan'
 
 // Pure function tests — composable internal logic extracted as helpers
 function clamp(value: number, min: number, max: number): number {
@@ -77,5 +78,27 @@ describe('useZoomPan helpers', () => {
       expect(result.x).toBe(100)
       expect(result.y).toBe(50)
     })
+  })
+})
+
+describe('useZoomPan zoomStyle', () => {
+  it('includes translate in zoomStyle transform when panOffset changes', () => {
+    const { zoomStyle, panOffset, zoomLevel } = useZoomPan()
+    zoomLevel.value = 2
+    panOffset.value = { x: 100, y: 50 }
+    const style = zoomStyle.value
+    // transform should include both scale and translate
+    expect(style.transform).toContain('scale(2)')
+    expect(style.transform).toContain('translate(100px, 50px)')
+  })
+
+  it('resets translate when zoom resets', () => {
+    const { zoomStyle, panOffset, zoomLevel, resetZoom } = useZoomPan()
+    zoomLevel.value = 2
+    panOffset.value = { x: 100, y: 50 }
+    resetZoom()
+    const style = zoomStyle.value
+    expect(style.transform).toContain('scale(1)')
+    expect(style.transform).toContain('translate(0px, 0px)')
   })
 })

@@ -56,7 +56,7 @@ export function useZoomPan(opts?: {
       }
     }
     return {
-      transform: `scale(${zoomLevel.value})`,
+      transform: `scale(${zoomLevel.value}) translate(${panOffset.value.x}px, ${panOffset.value.y}px)`,
       transformOrigin: `${lastTransformOrigin.value.x}% ${lastTransformOrigin.value.y}%`,
     }
   })
