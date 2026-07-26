@@ -18,7 +18,7 @@ const scrollContainer = ref<HTMLElement | null>(null)
 
 // mahIndex-style zoom state
 let zoomLevel = 1
-let isZoomed = false
+const isZoomed = ref(false)
 let zoomTimer: ReturnType<typeof setTimeout> | null = null
 
 // Cache for page positions (avoids querySelectorAll per scroll frame)
@@ -130,6 +130,7 @@ function reconcileImages(centerIdx: number) {
 // Flag to distinguish scroll-initiated page changes from external (keyboard, programmatic)
 let fromScroll = false
 let lastScrollTop = 0
+let fromScrollTimer: ReturnType<typeof setTimeout> | null = null
 
 function onScrollThrottled() {
   cancelAnimationFrame(scrollRafId)
@@ -170,6 +171,8 @@ function onScrollThrottled() {
     }
 
     fromScroll = true
+    if (fromScrollTimer) clearTimeout(fromScrollTimer)
+    fromScrollTimer = setTimeout(() => { fromScroll = false }, 200)
     emit('update:currentPage', closestIdx)
 
     if (Math.abs(closestIdx - lastReconciledCenter) > 1) {
@@ -227,14 +230,14 @@ function handleWheel(e: WheelEvent) {
     })
 
     updatePagePositions()
-    isZoomed = zoomLevel !== 1
+    isZoomed.value = zoomLevel !== 1
     return
   }
 
   if (e.ctrlKey) {
-    isZoomed = true
+    isZoomed.value = true
     if (zoomTimer) clearTimeout(zoomTimer)
-    zoomTimer = setTimeout(() => { isZoomed = false }, 500)
+    zoomTimer = setTimeout(() => { isZoomed.value = false }, 500)
   }
 
   onScrollThrottled()
@@ -254,7 +257,7 @@ function scrollToPage(index: number) {
 
 watch(() => props.scrollDisplayMode, () => {
   zoomLevel = 1
-  isZoomed = false
+  isZoomed.value = false
   positionsDirty = true
   nextTick(() => {
     updatePagePositions()
@@ -290,10 +293,10 @@ watch(() => props.totalPages, async () => {
 
 // mahIndex-style touch handling
 function onTouchStart(e: TouchEvent) {
-  if (e.touches.length === 2) isZoomed = true
+  if (e.touches.length === 2) isZoomed.value = true
 }
 function onTouchEnd() {
-  isZoomed = false
+  isZoomed.value = false
 }
 
 // ResizeObserver for snap behavior on window resize
@@ -325,6 +328,7 @@ onUnmounted(() => {
   cancelAnimationFrame(scrollRafId)
   if (scrollEndTimer) clearTimeout(scrollEndTimer)
   if (zoomTimer) clearTimeout(zoomTimer)
+  if (fromScrollTimer) clearTimeout(fromScrollTimer)
   document.removeEventListener('keydown', onInternalKeyDown, { capture: true })
 })
 
@@ -335,6 +339,7 @@ function onInternalKeyDown(e: KeyboardEvent) {
   if (!isUpDown) return
   e.preventDefault()
   e.stopImmediatePropagation()
+  isZoomed.value = true // 强制关掉 scroll-snap，微移才生效
   const step = scrollContainer.value.clientHeight * 0.3
   const delta = (key === 'ArrowDown' || key === 'ArrowRight') ? step : -step
   scrollContainer.value.scrollBy({ top: delta, behavior: 'smooth' })
