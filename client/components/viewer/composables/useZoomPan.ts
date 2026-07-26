@@ -176,6 +176,7 @@ export function useZoomPan(opts?: {
   return {
     zoomLevel,
     panOffset,
+    lastTransformOrigin,
     zoomStyle,
     handleWheel,
     handleDblClick,

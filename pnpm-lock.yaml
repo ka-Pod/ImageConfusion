@@ -10,9 +10,6 @@ importers:
 
   client:
     dependencies:
-      photoswipe:
-        specifier: ^5.4.4
-        version: 5.4.4
       vue:
         specifier: ^3.5.39
         version: 3.5.40(typescript@5.9.3)
@@ -696,10 +693,6 @@ packages:
 
   path-browserify@1.0.1:
     resolution: {integrity: sha512-b7uo2UCUOYZcnF/3ID0lulOJi/bafxa1xPe7ZPsammBSpjSWQkjNxlt635YGS2MiR9GjvuXCtz2emr3jbsz98g==}
-
-  photoswipe@5.4.4:
-    resolution: {integrity: sha512-WNFHoKrkZNnvFFhbHL93WDkW3ifwVOXSW3w1UuZZelSmgXpIGiZSNlZJq37rR8YejqME2rHs9EhH9ZvlvFH2NA==}
-    engines: {node: '>= 0.12.0'}
 
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
@@ -1427,8 +1420,6 @@ snapshots:
   normalize-path@3.0.0: {}
 
   path-browserify@1.0.1: {}
-
-  photoswipe@5.4.4: {}
 
   picocolors@1.1.1: {}
 

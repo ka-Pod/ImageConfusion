@@ -4,22 +4,32 @@ defineProps<{
   totalPages: number
   mode: 'single' | 'scroll' | 'double'
   zoomMode: boolean
+  scrollDisplayMode: 'single' | 'multi'
+  hidden: boolean
 }>()
 
 const emit = defineEmits<{
   close: []
   toggleZoomMode: []
+  toggleScrollDisplayMode: []
 }>()
 </script>
 
 <template>
-  <div class="viewer-toolbar">
+  <div class="viewer-toolbar" :class="{ hidden }">
     <button class="toolbar-btn toolbar-btn-close" @click="emit('close')">
       ✕
     </button>
     <span class="toolbar-page-indicator">
       {{ currentPage + 1 }} / {{ totalPages }}
     </span>
+    <button
+      v-if="mode === 'scroll'"
+      class="toolbar-btn"
+      @click="emit('toggleScrollDisplayMode')"
+    >
+      {{ scrollDisplayMode === 'single' ? '多页' : '单页' }}
+    </button>
     <button
       v-if="mode === 'scroll'"
       class="toolbar-btn toolbar-btn-toggle"
@@ -36,15 +46,19 @@ const emit = defineEmits<{
   top: 0;
   left: 0;
   right: 0;
-  height: 52px;
+  height: 48px;
   z-index: 9999;
   display: flex;
   align-items: center;
   padding: 0 16px;
   gap: 12px;
-  background: #000;
+  background: rgba(0, 0, 0, 0.7);
   color: #fff;
-  border-bottom: 2px solid #333;
+  transition: transform 0.25s ease;
+}
+
+.viewer-toolbar.hidden {
+  transform: translateY(-100%);
 }
 
 .toolbar-btn {

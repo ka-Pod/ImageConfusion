@@ -13,13 +13,14 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:currentPage': [value: number]
+  'toolbarVisible': [value: boolean]
 }>()
 
 const scrollContainer = ref<HTMLElement | null>(null)
 
 // useZoomPan for transform-based zoom
 const { zoomLevel, handleWheel: zoomWheel, handleDblClick, resetZoom,
-        handleTouchStart, handleTouchMove, handleTouchEnd } =
+        handleTouchStart, handleTouchMove, handleTouchEnd, lastTransformOrigin } =
   useZoomPan({ zoomTarget: scrollContainer, zoomMode: 'transform' })
 
 // Cache for page positions (avoids querySelectorAll per scroll frame)
@@ -37,14 +38,24 @@ function updatePagePositions() {
   positionsDirty = false
 }
 
+function updateSnapBehavior() {
+  if (!scrollContainer.value || props.scrollDisplayMode !== 'single') return
+  const vh = scrollContainer.value.clientHeight
+  const cards = scrollContainer.value.querySelectorAll<HTMLElement>('.scroll-page--single')
+  cards.forEach(card => {
+    const snap = card.offsetHeight > vh ? 'none' : 'center'
+    card.style.scrollSnapAlign = snap
+  })
+}
+
 function pageStyles(i: number) {
   const isSingle = props.scrollDisplayMode === 'single'
-  const marginBottom = isSingle && i < props.totalPages ? '-80px' : props.scrollGap + 'px'
+  const marginBottom = !isSingle && i < props.totalPages ? props.scrollGap + 'px' : undefined
   return {
-    marginBottom,
+    ...(marginBottom !== undefined ? { marginBottom } : {}),
     ...(props.zoomMode ? {
       transform: `scale(${zoomLevel.value})`,
-      transformOrigin: '50% 50%',
+      transformOrigin: `${lastTransformOrigin.value.x}% ${lastTransformOrigin.value.y}%`,
     } : {}),
   }
 }
@@ -123,13 +134,24 @@ function reconcileImages(centerIdx: number) {
   }
 }
 
+// Flag to distinguish scroll-initiated page changes from external (keyboard, programmatic)
+let fromScroll = false
+let lastScrollTop = 0
+
 function onScrollThrottled() {
   cancelAnimationFrame(scrollRafId)
   scrollRafId = requestAnimationFrame(() => {
     if (!scrollContainer.value) return
     if (positionsDirty) updatePagePositions()
     const container = scrollContainer.value
-    const scrollCenter = container.scrollTop + container.clientHeight / 2
+    const st = container.scrollTop
+
+    // Toolbar hide/show on scroll direction (single-page mode)
+    if (st > lastScrollTop) emit('toolbarVisible', false)
+    else if (st < lastScrollTop) emit('toolbarVisible', true)
+    lastScrollTop = st
+
+    const scrollCenter = st + container.clientHeight / 2
     let closestIdx = 0
     let closestDist = Infinity
     for (const p of pagePositions) {
@@ -140,12 +162,12 @@ function onScrollThrottled() {
         closestIdx = p.index
       }
     }
-    emit('update:currentPage', closestIdx)
-
     if (Math.abs(closestIdx - lastReconciledCenter) > 1) {
       reconcileImages(closestIdx)
       lastReconciledCenter = closestIdx
     }
+    fromScroll = true
+    emit('update:currentPage', closestIdx)
   })
 
   // Clear and reset scroll-end timer
@@ -170,13 +192,37 @@ function handleWheel(e: WheelEvent) {
   }
 }
 
+function scrollToPage(index: number) {
+  if (!scrollContainer.value) return
+  if (positionsDirty) updatePagePositions()
+  const pos = pagePositions.find(p => p.index === index)
+  if (pos) {
+    scrollContainer.value.scrollTop = pos.top
+  }
+}
+
 watch(() => props.zoomMode, () => {
   resetZoom()
 })
 
 watch(() => props.scrollDisplayMode, () => {
   resetZoom()
-  if (scrollContainer.value) scrollContainer.value.scrollTop = 0
+  positionsDirty = true
+  nextTick(() => {
+    updatePagePositions()
+    updateSnapBehavior()
+    scrollToPage(props.currentPage)
+  })
+})
+
+// External page changes (keyboard, programmatic) → scroll to page
+watch(() => props.currentPage, (newPage) => {
+  if (fromScroll) {
+    fromScroll = false
+    return
+  }
+  scrollToPage(newPage)
+  reconcileImages(newPage)
 })
 
 // Watch totalPages for changes (dynamic growth)
@@ -194,17 +240,26 @@ watch(() => props.totalPages, async () => {
   }
 })
 
+// ResizeObserver for snap behavior on window resize
+let resizeObserver: ResizeObserver | null = null
+
 onMounted(async () => {
   await nextTick()
   setupObserver()
   setupMutationObserver()
   reconcileImages(0)
   updatePagePositions()
+  updateSnapBehavior()
+  if (scrollContainer.value) {
+    resizeObserver = new ResizeObserver(() => updateSnapBehavior())
+    resizeObserver.observe(scrollContainer.value)
+  }
 })
 
 onUnmounted(() => {
   observer?.disconnect()
   mutationObserver?.disconnect()
+  resizeObserver?.disconnect()
   cancelAnimationFrame(scrollRafId)
   if (scrollEndTimer) clearTimeout(scrollEndTimer)
 })
@@ -217,6 +272,7 @@ function setImgRef(el: HTMLImageElement | null, index: number) {
       el.addEventListener('load', () => {
         el.style.aspectRatio = `${el.naturalWidth} / ${el.naturalHeight}`
         positionsDirty = true
+        updateSnapBehavior()
       }, { once: true })
       el.setAttribute('data-ratio-set', '')
     }
@@ -229,7 +285,6 @@ function setImgRef(el: HTMLImageElement | null, index: number) {
     ref="scrollContainer"
     class="scroll-container"
     :class="{ 'scroll-container--single': scrollDisplayMode === 'single' }"
-    :style="{ paddingTop: '52px', boxSizing: 'border-box' }"
     @wheel="handleWheel"
     @dblclick="handleDblClick"
     @touchstart="handleTouchStart"
@@ -249,7 +304,6 @@ function setImgRef(el: HTMLImageElement | null, index: number) {
     >
       <img
         :ref="(el: any) => setImgRef(el as HTMLImageElement | null, i - 1)"
-        :src="pageUrl(i - 1)"
         :alt="`Page ${i}`"
         class="scroll-image"
         loading="lazy"
@@ -279,15 +333,22 @@ function setImgRef(el: HTMLImageElement | null, index: number) {
 }
 
 .scroll-page--single {
-  height: calc(100vh - 52px);
-  scroll-snap-align: start;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  scroll-snap-align: center;
+  width: 100%;
+  background: #000;
 }
 
-.scroll-page--single:last-child {
-  margin-bottom: 0;
+.scroll-page--single + .scroll-page--single {
+  margin-top: 8px;
+}
+
+.scroll-page--single .scroll-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
 .scroll-image {

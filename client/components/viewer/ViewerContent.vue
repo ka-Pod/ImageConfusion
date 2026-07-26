@@ -16,10 +16,15 @@ const props = defineProps<{
 
 const emit = defineEmits<{ close: [] }>()
 
-const { settings } = useSettings()
+const { settings, updateSetting } = useSettings()
 const currentPage = ref(props.startPage)
 const internalTotal = computed(() => props.totalPages)
 const zoomMode = ref(false)
+const toolbarHidden = ref(false)
+
+function onToolbarVisible(v: boolean) {
+  if (props.mode === 'scroll') toolbarHidden.value = v
+}
 
 function pageUrl(index: number): string {
   return `/api/gallery/${props.comicId}/page/${index}`
@@ -43,6 +48,13 @@ function nextPage() {
 
 function toggleZoomMode() {
   zoomMode.value = !zoomMode.value
+}
+
+function toggleScrollDisplayMode() {
+  updateSetting(
+    'scrollDisplayMode',
+    settings.scrollDisplayMode === 'single' ? 'multi' : 'single'
+  )
 }
 
 // ── Keyboard ──
@@ -69,8 +81,11 @@ onUnmounted(() => document.removeEventListener('keydown', onKeyDown))
       :total-pages="internalTotal"
       :mode="mode"
       :zoom-mode="zoomMode"
+      :scroll-display-mode="settings.scrollDisplayMode"
+      :hidden="toolbarHidden"
       @close="closeViewer"
       @toggle-zoom-mode="toggleZoomMode"
+      @toggle-scroll-display-mode="toggleScrollDisplayMode"
     />
 
     <SingleLayout
@@ -91,6 +106,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeyDown))
       :scroll-display-mode="settings.scrollDisplayMode"
       :zoom-mode="zoomMode"
       @update:current-page="currentPage = $event"
+      @toolbar-visible="onToolbarVisible"
     />
 
     <DoubleLayout
