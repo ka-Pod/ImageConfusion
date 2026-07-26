@@ -66,6 +66,18 @@ onUnmounted(() => {
   document.removeEventListener('keydown', onKeyDown)
 })
 
+function onKeyDown(e: KeyboardEvent) {
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    prevPage()
+  } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+    e.preventDefault()
+    nextPage()
+  } else if (e.key === 'Escape') {
+    closeViewer()
+  }
+}
+
 
 </script>
 

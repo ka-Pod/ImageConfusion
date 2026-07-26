@@ -10,5 +10,9 @@
     "build": "bun --cwd client run build",
     "test": "bun --cwd server run test",
     "lint": "bun --cwd client run lint"
-  }
+  },
+  "workspaces": [
+    "server",
+    "client"
+  ]
 }
