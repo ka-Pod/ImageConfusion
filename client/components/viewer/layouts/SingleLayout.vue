@@ -15,6 +15,9 @@ const emit = defineEmits<{
 
 const wrapperRef = ref<HTMLElement | null>(null)
 
+let clickStartX = 0
+let clickStartY = 0
+
 const {
   zoomStyle,
   handleWheel,
@@ -27,7 +30,21 @@ const {
   handleTouchEnd,
 } = useZoomPan({ zoomTarget: wrapperRef, zoomMode: 'transform' })
 
+function recordClickStart(e: MouseEvent) {
+  clickStartX = e.clientX
+  clickStartY = e.clientY
+}
+
+function handleMouseDownCombined(e: MouseEvent) {
+  recordClickStart(e)
+  handleMouseDown(e)
+}
+
 function handleClick(e: MouseEvent) {
+  const dx = Math.abs(e.clientX - clickStartX)
+  const dy = Math.abs(e.clientY - clickStartY)
+  if (dx > 5 || dy > 5) return  // was a drag, not a click
+
   if (!wrapperRef.value) return
   const rect = wrapperRef.value.getBoundingClientRect()
   const x = e.clientX - rect.left
@@ -49,7 +66,7 @@ const isLastPage = computed(() => props.currentPage >= props.totalPages - 1)
     :style="{ paddingTop: '52px', boxSizing: 'border-box' }"
     @wheel="handleWheel"
     @dblclick="handleDblClick"
-    @mousedown="handleMouseDown"
+    @mousedown="handleMouseDownCombined"
     @mousemove="handleMouseMove"
     @mouseup="handleMouseUp"
     @mouseleave="handleMouseUp"
