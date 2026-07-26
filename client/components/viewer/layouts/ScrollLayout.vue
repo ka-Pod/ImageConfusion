@@ -434,9 +434,7 @@ function setImgRef(el: HTMLImageElement | null, index: number) {
 
 .scroll-image {
   max-width: 100%;
-  max-height: calc(100vh - 52px);
   display: block;
-  object-fit: contain;
   user-select: none;
   -webkit-user-drag: none;
 }
