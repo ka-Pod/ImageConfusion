@@ -4,6 +4,10 @@ import { useRoute, useRouter } from 'vue-router'
 import ComicPage from '../components/reader/ComicPage.vue'
 import PageNav from '../components/reader/PageNav.vue'
 import { useKeyboard } from '../composables/useKeyboard'
+import FullscreenDialog from '../components/common/FullscreenDialog.vue'
+import ViewerContent from '../components/viewer/ViewerContent.vue'
+import SettingsPanel from '../components/common/SettingsPanel.vue'
+import { useSettings } from '../composables/useSettings'
 
 const route = useRoute()
 const router = useRouter()
@@ -12,6 +16,11 @@ const currentPage = ref(0)
 const totalPages = ref(parseInt((route.query.total as string) || '0', 10))
 const pageSrc = ref('')
 const loading = ref(true)
+const showSettings = ref(false)
+const showViewerDialog = ref(false)
+const viewerStartPage = ref(0)
+
+const { settings } = useSettings()
 
 let currentObjectUrl = ''
 
@@ -53,11 +62,16 @@ function closeReader() {
 }
 
 function openViewer(index: number) {
-  window.open(
-    `/viewer/${comicId}?page=${index}&total=${totalPages.value}`,
-    'image-viewer-popup',
-    'width=1200,height=800'
-  )
+  if (settings.viewerOpenAs === 'dialog') {
+    viewerStartPage.value = index
+    showViewerDialog.value = true
+  } else {
+    window.open(
+      `/viewer/${comicId}?page=${index}&total=${totalPages.value}&mode=single`,
+      'image-viewer-popup',
+      'width=1200,height=800'
+    )
+  }
 }
 
 useKeyboard(
@@ -84,9 +98,14 @@ onUnmounted(() => {
         ← 返回画廊
       </button>
       <span class="reader-title">漫画阅读</span>
-      <button class="btn btn-secondary" @click="closeReader">
-        关闭 ✕
-      </button>
+      <div class="reader-header-right">
+        <button class="btn btn-secondary" @click="showSettings = true">
+          设置
+        </button>
+        <button class="btn btn-secondary" @click="closeReader">
+          关闭 ✕
+        </button>
+      </div>
     </div>
 
     <div class="reader-content">
@@ -118,6 +137,17 @@ onUnmounted(() => {
       @next="nextPage"
     />
 
+    <SettingsPanel :visible="showSettings" @close="showSettings = false" />
+
+    <FullscreenDialog :visible="showViewerDialog" @close="showViewerDialog = false">
+      <ViewerContent
+        :comic-id="comicId"
+        :start-page="viewerStartPage"
+        :total-pages="totalPages"
+        @close="showViewerDialog = false"
+      />
+    </FullscreenDialog>
+
   </div>
 </template>
 
@@ -125,7 +155,8 @@ onUnmounted(() => {
 .reader-page {
   display: flex;
   flex-direction: column;
-  min-height: calc(100vh - 100px);
+  height: calc(100vh - 100px);
+  overflow: hidden;
 }
 
 .reader-header {
@@ -134,6 +165,7 @@ onUnmounted(() => {
   align-items: center;
   padding: 0.5rem 0;
   margin-bottom: 0.5rem;
+  flex-shrink: 0;
 }
 
 .reader-title {
@@ -147,14 +179,18 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   border: 2px solid var(--border);
-  min-height: 60vh;
+  overflow: hidden;
+  min-height: 0;
+  position: relative;
 }
 
 .preview-scroll {
   width: 100%;
   height: 100%;
   display: flex;
-  overflow-y: auto;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
 }
 
 .loading-state, .error-state {
@@ -162,5 +198,11 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   color: var(--muted-fg);
+}
+
+.reader-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 </style>

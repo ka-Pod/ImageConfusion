@@ -9,3 +9,6 @@ vercel.json
 # Electrobun build output
 artifacts/
 build/
+.env
+.claude/
+/client/
